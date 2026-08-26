@@ -144,4 +144,35 @@ TestCase {
     compare(board.player.y, board.origin.y)
     compare(board.trail.length, 0)
   }
+
+  function test_fill_claims_only_enemy_free_component() {
+    const board = BoardEngine.createBoard(10, 8, 0, 3)
+    BoardEngine.pressSpace(board)
+    for (let x = 0; x < 5; x++) BoardEngine.stepPlayer(board, 1, 0)
+    while (board.player.y > 0) BoardEngine.stepPlayer(board, 0, -1)
+    const result = BoardEngine.resolveClosure(board, [{ x: 7, y: 4 }])
+    verify(result.claimed > 0)
+    compare(BoardEngine.cellAt(board, 2, 2), BoardEngine.CLAIMED)
+    compare(BoardEngine.cellAt(board, 7, 4), BoardEngine.UNCLAIMED)
+  }
+
+  function test_percentage_excludes_outer_border() {
+    const board = BoardEngine.createBoard(6, 6, 0, 2)
+    compare(BoardEngine.claimedRatio(board), 0)
+    BoardEngine.setCellForTest(board, 1, 1, BoardEngine.CLAIMED)
+    fuzzyCompare(BoardEngine.claimedRatio(board), 1 / 16, 0.0001)
+  }
+
+  function test_enemy_touching_trail_hits_once() {
+    const board = drawingBoard()
+    const enemy = BoardEngine.createPrimaryEnemy(4, 3, -1, 0, 1)
+    const result = BoardEngine.advanceEnemies(board, [enemy], [], 1, 1, 0)
+    verify(result.hit)
+    compare(result.reason, "primary-trail")
+  }
+
+  function test_speed_multiplier_caps_at_one_point_three_five() {
+    compare(BoardEngine.speedMultiplier(1, 1, 0.35), 1.35)
+    compare(BoardEngine.speedMultiplier(0.5, 1, 0.35), 1.175)
+  }
 }
