@@ -86,3 +86,60 @@ Additional check: `git diff --check` passed with no output.
 
 - Two unrelated lightweight canvas/biography test fixtures still contain an unused `boundaryPaths` property in mock board literals. Production code and all production call sites are free of `boundaryPaths` and `rebuildBoundaryPath`; those unowned fixture fields do not participate in spark behavior.
 - No unresolved blocker.
+
+## Fix round 1: exact enemy/player geometry
+
+### Implementation
+
+- Replaced `BoardEngine.primaryCollision`'s rounded enemy-versus-fractional `board.player` equality with squared distance to `playerPosition(board)`.
+- Replaced `GalsPanicEngine.collisionReason`'s rounded-cell enemy/player equality with squared distance between the enemy and supplied geometric player position.
+- Both paths use the existing 0.5-unit contact radius (`distanceSquared <= 0.25`), preserve trail-contact priority and existing reason strings, and leave the controller's one-life guard unchanged.
+- Updated the legacy primary collision test to place the enemy at the authoritative geometric draw position instead of the old committed cell projection.
+
+### RED
+
+```text
+QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input tests/tst_BoardEngine.qml -import . -o -,txt
+Totals: 41 passed, 1 failed
+- near exact-contour primary contact across a rounding boundary was missed
+
+QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input tests/tst_GalsPanicEngine.qml -import . -o -,txt
+Totals: 34 passed, 2 failed
+- near geometric enemy/player contact across a rounding boundary was missed
+- far geometric enemy/player positions in the same rounded cell falsely collided
+```
+
+### GREEN: focused suites
+
+Exact commands:
+
+```bash
+QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input tests/tst_BoardEngine.qml -import . -o -,txt
+QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input tests/tst_GalsPanicEngine.qml -import . -o -,txt
+QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input tests/tst_GameController.qml -import . -o -,txt
+QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input tests/tst_ContourEngine.qml -import . -o -,txt
+```
+
+Results:
+
+```text
+BoardEngine: 42 passed, 0 failed
+GalsPanicEngine: 36 passed, 0 failed
+GameController: 40 passed, 0 failed
+ContourEngine: 5 passed, 0 failed
+```
+
+### GREEN: full suite
+
+```bash
+QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input tests -import . -o -,txt
+```
+
+Result: `174 passed, 0 failed, 0 skipped` (exit 0). Expected offscreen audio-device warnings remained non-failing.
+
+### Fix-round self-review
+
+- Near-hit fixtures cross rounding boundaries and therefore fail if either path regresses to rounded equality.
+- Far non-hit fixtures share a rounded cell but are more than 0.5 units apart and therefore fail if rounded equality returns.
+- Trail collision remains evaluated first in both engines.
+- No blocker or follow-up concern remains for this finding.

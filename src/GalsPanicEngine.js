@@ -361,8 +361,12 @@ function collisionReason(board, enemy, playerPosition) {
   if (BoardEngine.cellAt(board, x, y) === BoardEngine.TRAIL)
     return enemy.kind + "-trail"
   if (touchesActiveTrail(board, enemy)) return enemy.kind + "-trail"
-  if (playerPosition && x === Math.round(playerPosition.x) && y === Math.round(playerPosition.y))
-    return enemy.kind + "-player"
+  if (playerPosition) {
+    var playerDx = enemy.x - playerPosition.x
+    var playerDy = enemy.y - playerPosition.y
+    if (playerDx * playerDx + playerDy * playerDy <= 0.25)
+      return enemy.kind + "-player"
+  }
   return ""
 }
 

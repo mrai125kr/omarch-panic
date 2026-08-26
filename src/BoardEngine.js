@@ -755,7 +755,11 @@ function primaryCollision(board, enemy) {
   var x = Math.round(enemy.x)
   var y = Math.round(enemy.y)
   if (cellAt(board, x, y) === TRAIL) return "primary-trail"
-  if (x === board.player.x && y === board.player.y) return "primary-player"
+  var playerPoint = playerPosition(board)
+  var playerDx = enemy.x - playerPoint.x
+  var playerDy = enemy.y - playerPoint.y
+  if (playerDx * playerDx + playerDy * playerDy <= 0.25)
+    return "primary-player"
   return ""
 }
 

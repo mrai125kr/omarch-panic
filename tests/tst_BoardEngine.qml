@@ -695,11 +695,12 @@ TestCase {
     compare(result.reason, "primary-trail")
   }
 
-  function test_primary_and_spark_collide_with_committed_player_cell() {
+  function test_primary_and_spark_collide_with_geometric_player_position() {
     const board = BoardEngine.createBoard(12, 8, 0, 3)
     BoardEngine.advancePlayer(board, 1, 0, 1, true)
     BoardEngine.setCellForTest(board, 1, 3, BoardEngine.UNCLAIMED)
-    const enemy = BoardEngine.createPrimaryEnemy(1, 3, 1, 0, 0)
+    const playerPoint = BoardEngine.playerPosition(board)
+    const enemy = BoardEngine.createPrimaryEnemy(playerPoint.x, playerPoint.y, 1, 0, 0)
     compare(BoardEngine.advanceEnemies(board, [enemy], [], 0, 1, 0).reason, "primary-player")
 
     const sparkBoard = BoardEngine.createBoard(12, 8, 0, 3)
@@ -709,6 +710,26 @@ TestCase {
     spark.offset = sparkBoard.boundary.offset
     compare(BoardEngine.advanceEnemies(sparkBoard, [], [spark], 0, 1, 0).reason,
       "spark-player")
+  }
+
+  function test_primary_near_exact_boundary_player_hits_across_rounding_boundary() {
+    const board = BoardEngine.createBoard(12, 8, 0, 3)
+    const enemy = BoardEngine.createPrimaryEnemy(1.01, 3.51, 1, 0, 0)
+
+    const result = BoardEngine.advanceEnemies(board, [enemy], [], 0, 1, 0)
+
+    verify(result.hit)
+    compare(result.reason, "primary-player")
+  }
+
+  function test_primary_far_from_exact_boundary_player_does_not_hit_in_same_cell() {
+    const board = BoardEngine.createBoard(12, 8, 0, 3)
+    const enemy = BoardEngine.createPrimaryEnemy(1.49, 4.49, 1, 0, 0)
+
+    const result = BoardEngine.advanceEnemies(board, [enemy], [], 0, 1, 0)
+
+    verify(!result.hit)
+    compare(result.reason, "")
   }
 
   function test_redirect_rate_changes_deterministic_open_space_cadence() {

@@ -41,6 +41,32 @@ TestCase {
     compare(result.reason, "boss-trail")
   }
 
+  function test_enemy_near_geometric_player_hits_across_rounding_boundary() {
+    const board = BoardEngine.createBoard(20, 12, 0, 6)
+    const stage = GalsPanicEngine.createStage(board, roundFixture("aimed"))
+    stage.minors = []; stage.projectiles = []
+    stage.boss.x = 10.49; stage.boss.y = 6.49; stage.boss.speed = 0
+
+    const result = GalsPanicEngine.advance(board, stage, 1,
+      { x: 10.51, y: 6.51 })
+
+    verify(result.hit)
+    compare(result.reason, "boss-player")
+  }
+
+  function test_enemy_far_from_geometric_player_does_not_hit_in_same_cell() {
+    const board = BoardEngine.createBoard(20, 12, 0, 6)
+    const stage = GalsPanicEngine.createStage(board, roundFixture("aimed"))
+    stage.minors = []; stage.projectiles = []
+    stage.boss.x = 10.01; stage.boss.y = 6.01; stage.boss.speed = 0
+
+    const result = GalsPanicEngine.advance(board, stage, 1,
+      { x: 10.49, y: 6.49 })
+
+    verify(!result.hit)
+    compare(result.reason, "")
+  }
+
   function test_same_round_seed_replays_same_motion() {
     const boardA = BoardEngine.createBoard(40, 24, 0, 12)
     const boardB = BoardEngine.createBoard(40, 24, 0, 12)
