@@ -18,6 +18,8 @@
 - Board dimensions are exactly 120×68 logical cells and the rendered playfield is 16:10.
 - Round clear threshold is 80%; campaign length is exactly ten rounds; lives are three.
 - Player speed is fixed across rounds and retraction speed is exactly 1.5 times player speed.
+- No round contains more than two primary enemies or two boundary sparks.
+- The timer continues during drawing and retraction; warning presentation begins at 20 seconds and the final 10 seconds emit one warning tick per second without exceeding the 35% speed cap.
 - Re-pressing Space during retraction stops at the current position and resumes drawing from that point.
 - UI copy is English-only.
 - Palette locks: background `#0C0905`, primary amber `#F5C66A`, bright signal `#FFF9E6`.
@@ -165,7 +167,7 @@ TestCase {
     compare(RoundData.at(0).name, "Jason Fried")
     compare(RoundData.at(0).seconds, 90)
     compare(RoundData.at(9).name, "DHH")
-    compare(RoundData.at(9).seconds, 60)
+    compare(RoundData.at(9).seconds, 65)
   }
 
   function test_identity_and_difficulty() {
@@ -208,13 +210,13 @@ var rounds = [
   { name: "Jason Fried", handle: "@jasonfried", organization: "37signals", seconds: 90, primaryEnemies: 1, sparks: 0, redirectRate: 0.10, trailBias: 0.00, speedRamp: 0.20, portrait: "jason-fried.png" },
   { name: "Patrick Collison", handle: "@patrickc", organization: "Stripe", seconds: 87, primaryEnemies: 1, sparks: 1, redirectRate: 0.12, trailBias: 0.00, speedRamp: 0.22, portrait: "patrick-collison.png" },
   { name: "Drew Houston", handle: "@drewhouston", organization: "Dropbox", seconds: 84, primaryEnemies: 1, sparks: 1, redirectRate: 0.18, trailBias: 0.00, speedRamp: 0.24, portrait: "drew-houston.png" },
-  { name: "Jack Dorsey", handle: "@jack", organization: "Block", seconds: 80, primaryEnemies: 2, sparks: 1, redirectRate: 0.18, trailBias: 0.00, speedRamp: 0.26, portrait: "jack-dorsey.png" },
-  { name: "Brendan Iribe", handle: "@brendaniribe", organization: "Sesame", seconds: 76, primaryEnemies: 2, sparks: 1, redirectRate: 0.20, trailBias: 0.00, speedRamp: 0.28, portrait: "brendan-iribe.png" },
-  { name: "Matthew Prince", handle: "@eastdakota", organization: "Cloudflare", seconds: 72, primaryEnemies: 2, sparks: 2, redirectRate: 0.22, trailBias: 0.00, speedRamp: 0.30, portrait: "matthew-prince.png" },
-  { name: "Michael Dell", handle: "@MichaelDell", organization: "Dell Technologies", seconds: 69, primaryEnemies: 2, sparks: 2, redirectRate: 0.24, trailBias: 0.08, speedRamp: 0.31, portrait: "michael-dell.png" },
-  { name: "Tobi Lütke", handle: "@tobi", organization: "Shopify", seconds: 66, primaryEnemies: 2, sparks: 2, redirectRate: 0.26, trailBias: 0.18, speedRamp: 0.32, portrait: "tobi-lutke.png" },
-  { name: "Peter Steinberger", handle: "@steipete", organization: "OpenClaw", seconds: 63, primaryEnemies: 3, sparks: 2, redirectRate: 0.28, trailBias: 0.24, speedRamp: 0.34, portrait: "peter-steinberger.png" },
-  { name: "DHH", handle: "@dhh", organization: "Omarchy / 37signals", seconds: 60, primaryEnemies: 3, sparks: 3, redirectRate: 0.30, trailBias: 0.30, speedRamp: 0.35, portrait: "dhh.png" }
+  { name: "Jack Dorsey", handle: "@jack", organization: "Block", seconds: 81, primaryEnemies: 2, sparks: 1, redirectRate: 0.18, trailBias: 0.00, speedRamp: 0.26, portrait: "jack-dorsey.png" },
+  { name: "Brendan Iribe", handle: "@brendaniribe", organization: "Sesame", seconds: 78, primaryEnemies: 2, sparks: 1, redirectRate: 0.20, trailBias: 0.00, speedRamp: 0.28, portrait: "brendan-iribe.png" },
+  { name: "Matthew Prince", handle: "@eastdakota", organization: "Cloudflare", seconds: 75, primaryEnemies: 2, sparks: 2, redirectRate: 0.22, trailBias: 0.00, speedRamp: 0.30, portrait: "matthew-prince.png" },
+  { name: "Michael Dell", handle: "@MichaelDell", organization: "Dell Technologies", seconds: 72, primaryEnemies: 2, sparks: 2, redirectRate: 0.24, trailBias: 0.08, speedRamp: 0.31, portrait: "michael-dell.png" },
+  { name: "Tobi Lütke", handle: "@tobi", organization: "Shopify", seconds: 69, primaryEnemies: 2, sparks: 2, redirectRate: 0.26, trailBias: 0.18, speedRamp: 0.32, portrait: "tobi-lutke.png" },
+  { name: "Peter Steinberger", handle: "@steipete", organization: "OpenClaw", seconds: 67, primaryEnemies: 2, sparks: 2, redirectRate: 0.28, trailBias: 0.24, speedRamp: 0.34, portrait: "peter-steinberger.png" },
+  { name: "DHH", handle: "@dhh", organization: "Omarchy / 37signals", seconds: 65, primaryEnemies: 2, sparks: 2, redirectRate: 0.30, trailBias: 0.30, speedRamp: 0.35, portrait: "dhh.png" }
 ]
 
 function clone(value) { return JSON.parse(JSON.stringify(value)) }
@@ -668,7 +670,7 @@ Expected: FAIL because `GameController` is unavailable.
 
 Space press/release delegates to `BoardEngine.pressSpace` and `BoardEngine.releaseSpace`. `advance()` updates retraction, player motion, enemies, timer, claim ratio, and transitions. A collision calls one guarded `loseLife()` and ignores subsequent collision results until the new round instance is created.
 
-Round intro lasts 1.5 seconds; life-lost feedback lasts 0.6 seconds; round clear advances only on Space; timer reaching zero uses the same single-hit guard as collision.
+Round intro lasts 1.5 seconds; life-lost feedback lasts 0.6 seconds; round clear advances only on Space; timer reaching zero uses the same single-hit guard as collision. The timer runs during drawing and retraction. `advance()` changes the HUD warning property when 20 seconds remain and emits `soundRequested("warning")` exactly once for each integer second from 10 through 1.
 
 - [ ] **Step 4: Run controller and engine tests together**
 
@@ -700,6 +702,7 @@ git commit -m "feat: add ten-round game state machine"
 - Create: `assets/audio/retract.wav`
 - Create: `assets/audio/claim.wav`
 - Create: `assets/audio/hit.wav`
+- Create: `assets/audio/warning.wav`
 - Create: `assets/audio/clear.wav`
 - Create: `assets/audio/ending.wav`
 
@@ -717,6 +720,7 @@ CUES = {
     "retract.wav": [(660, 0.035), (520, 0.035)],
     "claim.wav": [(440, 0.06), (660, 0.06), (880, 0.10)],
     "hit.wav": [(180, 0.10), (120, 0.16)],
+    "warning.wav": [(920, 0.045)],
     "clear.wav": [(440, 0.08), (554, 0.08), (659, 0.08), (880, 0.20)],
     "ending.wav": [(220, 0.10), (330, 0.10), (440, 0.10), (660, 0.15), (880, 0.30)],
 }
@@ -731,7 +735,7 @@ Run:
 file assets/audio/*.wav
 ```
 
-Expected: eight valid PCM mono 44100Hz WAV files.
+Expected: nine valid PCM mono 44100Hz WAV files.
 
 - [ ] **Step 2: Implement Canvas rendering from engine state**
 
@@ -771,7 +775,7 @@ The focused key catcher accepts arrow press/release, Space press/release, Enter,
 
 - [ ] **Step 4: Wire audio with graceful failure**
 
-`AudioBus.qml` owns eight `SoundEffect` instances. `play(name)` restarts only one-shot cues and chooses the correct loop from controller state. If a source reports `SoundEffect.Error`, set its per-source enabled flag false and emit one warning; gameplay continues.
+`AudioBus.qml` owns nine `SoundEffect` instances. `play(name)` restarts only one-shot cues and chooses the correct loop from controller state. If a source reports `SoundEffect.Error`, set its per-source enabled flag false and emit one warning; gameplay continues.
 
 - [ ] **Step 5: Lint and run all logic tests**
 
@@ -853,7 +857,7 @@ Expected: FAIL until `nextRound()` and retry state transitions match the test.
 
 - [ ] **Step 3: Finish campaign transitions and ending montage**
 
-Make `nextRound()` increment exactly once from round-clear, create a fresh board and timer, and enter round-intro. On round index 9 clear, enter ending without creating round index 10. The ending montage loads all ten portrait sources in a 5×2 grid, labels each with surname or `DHH`, and keeps `$10M COMPLETE` as the single dominant heading.
+Make `nextRound()` increment exactly once from round-clear, create a fresh board and timer, and enter round-intro. On round index 9 clear, enter ending without creating round index 10. The ending montage loads all ten portrait sources in a 5×2 grid, labels each with surname or `DHH`, and keeps `$10M COMPLETE` as the single dominant heading. Beneath it render exactly `THANK YOU, FOUNDING PATRONS`, `Ten people backed a freer, more personal future for computing.`, `May their support help Linux grow bolder, more beautiful, and more open.`, `THE NEXT DESKTOP IS OURS TO BUILD.`, and `omarchy.org/news/2026/08/omacom-foundation-funding-hits-10m/`. The URL is plain code-native text and never calls `Qt.openUrlExternally` or a process.
 
 Keep `beginPlayForTest`, `clearRoundForTest`, and `loseLifeForTest` behind `property bool testHooksEnabled: !autoTick`; each function throws when `testHooksEnabled` is false so production input cannot invoke it.
 
@@ -916,6 +920,7 @@ Controls: Arrows move; hold Space and move to claim; release Space to retract;
 ```
 
 State that the game is unofficial, has no affiliation or endorsement, contains original generated portrait art, runs offline, executes inside the unsandboxed Omarchy shell like all shell plugins, and performs no process, network, elevation, telemetry, or user-file operations.
+Link the same official announcement in README using `https://omarchy.org/news/2026/08/omacom-foundation-funding-hits-10m/`.
 
 - [ ] **Step 2: Add license and marketplace preview**
 

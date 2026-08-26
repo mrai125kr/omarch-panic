@@ -144,15 +144,17 @@ Player speed is identical in every round. Retraction is always exactly 1.5 times
 | 1 | Jason Fried | `@jasonfried` | 37signals | 90s | One slow primary enemy; guided opening |
 | 2 | Patrick Collison | `@patrickc` | Stripe | 87s | First boundary spark |
 | 3 | Drew Houston | `@drewhouston` | Dropbox | 84s | More frequent primary redirects |
-| 4 | Jack Dorsey | `@jack` | Block | 80s | Second primary enemy |
-| 5 | Brendan Iribe | `@brendaniribe` | Sesame | 76s | Faster boundary spark |
-| 6 | Matthew Prince | `@eastdakota` | Cloudflare | 72s | Combined enemy acceleration |
-| 7 | Michael Dell | `@MichaelDell` | Dell Technologies | 69s | Higher unclaimed-area pressure |
-| 8 | Tobi Lütke | `@tobi` | Shopify | 66s | Trail-seeking bias introduced |
-| 9 | Peter Steinberger | `@steipete` | OpenClaw | 63s | Multiple combined patterns |
-| 10 | DHH | `@dhh` | Omarchy / 37signals | 60s | Final combination of all patterns |
+| 4 | Jack Dorsey | `@jack` | Block | 81s | Second primary enemy |
+| 5 | Brendan Iribe | `@brendaniribe` | Sesame | 78s | Faster boundary spark |
+| 6 | Matthew Prince | `@eastdakota` | Cloudflare | 75s | Combined enemy acceleration |
+| 7 | Michael Dell | `@MichaelDell` | Dell Technologies | 72s | Higher unclaimed-area pressure |
+| 8 | Tobi Lütke | `@tobi` | Shopify | 69s | Trail-seeking bias introduced |
+| 9 | Peter Steinberger | `@steipete` | OpenClaw | 67s | Multiple combined patterns |
+| 10 | DHH | `@dhh` | Omarchy / 37signals | 65s | Final combination of all patterns |
 
-Within a round, primary-enemy and spark speeds increase continuously with elapsed-time pressure, capped at 35% above that round's base speed. Speed resets when a round restarts. Enemy movement must remain readable and must not create an unavoidable collision during the first second after a restart.
+No round contains more than two primary enemies or two boundary sparks. Later difficulty comes from readable mixed patterns, redirects, trail bias, and time pressure rather than crowding.
+
+Within a round, primary-enemy and spark speeds increase continuously with elapsed-time pressure, capped at 35% above that round's base speed. The timer continues during drawing and retraction. At 20 seconds remaining, the HUD enters a warning state. During the final 10 seconds, one short warning tick plays each second and the existing smooth speed ramp becomes visually apparent without exceeding its cap. Speed resets when a round restarts. Enemy movement must remain readable and must not create an unavoidable collision during the first second after a restart.
 
 ## 8. Visual Design
 
@@ -186,7 +188,7 @@ The top HUD is compact and separated from the board by a one-pixel amber rule. T
 - **Pause:** `RESUME`, `RETRY ROUND`, `QUIT TO TITLE`, `CLOSE GAME`.
 - **Round clear:** full portrait, `SECTOR ## SECURED`, name, X handle, organization, claimed percentage, and `SPACE · NEXT ROUND`.
 - **Game over:** current round identity plus retry, title, and close actions.
-- **Ending:** montage of all ten portraits, `$10M COMPLETE`, `10 FOUNDING PATRONS`, and return/close actions.
+- **Ending:** a 5×2 montage of all ten portraits with `$10M COMPLETE`, `THANK YOU, FOUNDING PATRONS`, `Ten people backed a freer, more personal future for computing.`, `May their support help Linux grow bolder, more beautiful, and more open.`, `THE NEXT DESKTOP IS OURS TO BUILD.`, the visible official URL `omarchy.org/news/2026/08/omacom-foundation-funding-hits-10m/`, and return/close actions. The URL is displayed as code-native text and does not launch a browser.
 
 Round 1 shows contextual control hints until the first successful claim. In every round, remaining stationary on the starting boundary for five seconds shows the control hint again; movement hides it immediately.
 
@@ -203,7 +205,7 @@ Round 1 shows contextual control hints until the first successful claim. In ever
 
 The ten official Omacom Foundation patron images and linked X identities are research references. The distributable uses newly generated, stylistically consistent portrait assets rather than downloading or embedding X pages at runtime. Every portrait must remain recognizable and respectful.
 
-No original Gals Panic art, music, sound, typography, or stage content is used. Audio consists of original low-key amber-terminal loops and concise effects for movement, trail creation, retraction, claim, hit, clear, and ending. Music is lower in level than collision and state feedback.
+No original Gals Panic art, music, sound, typography, or stage content is used. Audio consists of original low-key amber-terminal loops and concise effects for movement, trail creation, retraction, claim, hit, time warning, clear, and ending. Music is lower in level than collision and state feedback.
 
 All assets are bundled and addressed by safe relative paths. Missing portrait or audio assets never trigger a network fallback.
 
@@ -241,6 +243,7 @@ All assets are bundled and addressed by safe relative paths. Missing portrait or
 - Claimed percentage excludes the fixed border and clears at 80% or more.
 - Losing the third life and retrying restores three lives on the same round.
 - Round 10 clear reaches the ending state.
+- The final-ten-second warning emits exactly one tick per second and never increases speed beyond 35%.
 
 ### 12.2 Plugin and Runtime Tests
 
@@ -257,6 +260,7 @@ All assets are bundled and addressed by safe relative paths. Missing portrait or
 - Inspect title, active play, retraction, round clear, pause, game over, and ending states.
 - Verify all ten portraits load and remain legible under reveal masking.
 - Verify code-native copy matches the approved screen inventory.
+- Verify the ending thanks all ten patrons, includes the Linux message and exact official URL, and never opens the browser.
 - Check keyboard gameplay across 16:9, 16:10, and ultrawide layouts.
 - Complete all ten rounds with deterministic debug settings, then complete representative rounds at production difficulty.
 - Confirm the final build contains no temporary QA artifacts.
