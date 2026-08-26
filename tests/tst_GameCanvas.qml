@@ -76,11 +76,12 @@ TestCase {
     const gameCanvas = createTemporaryObject(subject, this)
     const board = gameCanvas.controller.board
 
-    verify(!gameCanvas.staticLayerDirty(board, 0, board, 0))
-    verify(gameCanvas.staticLayerDirty(board, 0, {
+    verify(!gameCanvas.staticLayerDirty(board, 0, 3, board, 0, 3))
+    verify(gameCanvas.staticLayerDirty(board, 0, 3, {
       width: board.width, height: board.height, cells: board.cells
-    }, 0))
-    verify(gameCanvas.staticLayerDirty(board, 0, board, 0.01))
+    }, 0, 3))
+    verify(gameCanvas.staticLayerDirty(board, 0, 3, board, 0.01, 3))
+    verify(gameCanvas.staticLayerDirty(board, 0, 3, board, 0, 4))
   }
 
   function test_rendered_player_prefers_controller_presentation_position() {
@@ -93,23 +94,56 @@ TestCase {
     fuzzyCompare(position.y, 1.5, 0.0001)
   }
 
-  function test_boundary_player_is_drawn_on_unclaimed_contour_not_claimed_cell_center() {
+  function test_canvas_boundary_segments_match_concave_checkerboard_contour() {
     const canvas = createTemporaryObject(subject, this)
-    const board = {
-      width: 5, height: 5,
-      cells: [1,1,1,1,1,
-              1,0,0,1,1,
-              1,0,0,1,1,
-              1,0,0,1,1,
-              1,1,1,1,1],
-      player: { x: 3, y: 2 }, mode: "boundary", trail: [], motion: null
+    const board = BoardEngine.createBoard(7, 7, 0, 3)
+    for (let y = 1; y < 6; y++)
+      for (let x = 1; x < 6; x++)
+        if ((x + y) % 2 === 0)
+          BoardEngine.setCellForTest(board, x, y, BoardEngine.CLAIMED)
+    BoardEngine.rebuildContour(board)
+
+    canvas.ensureTopology(board)
+
+    compare(canvas._boundarySegments.length, board.contour.segments.length)
+    for (let index = 0; index < board.contour.segments.length; index++) {
+      const actual = canvas._boundarySegments[index]
+      const expected = board.contour.segments[index]
+      compare(actual[0], expected.x1)
+      compare(actual[1], expected.y1)
+      compare(actual[2], expected.x2)
+      compare(actual[3], expected.y2)
     }
-    canvas.controller.presentationPosition = { x: 3, y: 2 }
+  }
 
-    const position = canvas.displayedPlayer(board)
+  function test_static_topology_refreshes_when_revision_changes_in_place() {
+    const canvas = createTemporaryObject(subject, this)
+    const board = BoardEngine.createBoard(7, 7, 0, 3)
+    canvas.ensureTopology(board)
+    const initialCount = canvas._boundarySegments.length
 
-    fuzzyCompare(position.x, 2.5, 0.0001)
-    fuzzyCompare(position.y, 2, 0.0001)
+    BoardEngine.setCellForTest(board, 2, 2, BoardEngine.CLAIMED)
+    BoardEngine.rebuildContour(board)
+    canvas.ensureTopology(board)
+
+    verify(canvas._boundarySegments.length > initialCount)
+    compare(canvas._cachedTopologyRevision, board.topologyRevision)
+  }
+
+  function test_displayed_boundary_player_equals_engine_position_at_segment_offsets() {
+    const canvas = createTemporaryObject(subject, this)
+    const board = BoardEngine.createBoard(7, 7, 0, 3)
+    const segmentIndex = board.boundary.segmentIndex
+    const offsets = [0, 0.5, 1]
+    canvas.controller.presentationPosition = null
+
+    for (let index = 0; index < offsets.length; index++) {
+      BoardEngine.setBoundaryPositionForTest(board, segmentIndex, offsets[index])
+      const actual = canvas.displayedPlayer(board)
+      const expected = BoardEngine.playerPosition(board)
+      fuzzyCompare(actual.x, expected.x, 0.000001)
+      fuzzyCompare(actual.y, expected.y, 0.000001)
+    }
   }
 
   function test_drawing_player_keeps_authoritative_trail_position() {
@@ -129,66 +163,6 @@ TestCase {
 
     fuzzyCompare(position.x, 2.25, 0.0001)
     fuzzyCompare(position.y, 2, 0.0001)
-  }
-
-  function test_hidden_boundary_corner_motion_stays_on_visible_straight_line() {
-    const canvas = createTemporaryObject(subject, this)
-    const board = {
-      width: 6, height: 6,
-      cells: [1,1,1,1,1,1,
-              1,1,0,1,1,1,
-              1,1,1,0,1,1,
-              1,1,1,0,1,1,
-              1,1,1,1,1,1,
-              1,1,1,1,1,1],
-      player: { x: 3, y: 1 }, mode: "boundary", trail: [],
-      motion: { kind: "boundary", from: { x: 3, y: 1 },
-        to: { x: 2, y: 3 }, t: 0.5 }
-    }
-    canvas.controller.presentationPosition = { x: 2.5, y: 2 }
-
-    const position = canvas.displayedPlayer(board)
-
-    fuzzyCompare(position.x, 2.5, 0.0001)
-    fuzzyCompare(position.y, 2.25, 0.0001)
-  }
-
-  function test_committed_hidden_corner_keeps_smoothed_presentation_on_contour() {
-    const canvas = createTemporaryObject(subject, this)
-    const board = BoardEngine.createBoard(6, 6, 0, 3)
-    for (let y = 1; y < 5; y++)
-      for (let x = 1; x < 5; x++)
-        BoardEngine.setCellForTest(board, x, y, BoardEngine.CLAIMED)
-    BoardEngine.setCellForTest(board, 2, 1, BoardEngine.UNCLAIMED)
-    BoardEngine.setCellForTest(board, 3, 2, BoardEngine.UNCLAIMED)
-    BoardEngine.setCellForTest(board, 3, 3, BoardEngine.UNCLAIMED)
-    board.player = { x: 3, y: 1 }
-    verify(BoardEngine.stepPlayer(board, 0, 1, false).moved)
-    compare(board.motion, null)
-    canvas.controller.board = board
-    canvas.controller.presentationPosition = { x: 2.5, y: 2 }
-
-    const position = canvas.displayedPlayer(board)
-
-    fuzzyCompare(position.x, 2.5, 0.0001)
-    fuzzyCompare(position.y, 2.25, 0.0001)
-  }
-
-  function test_partial_trail_uses_presented_fractional_draw_endpoint() {
-    const canvas = createTemporaryObject(subject, this)
-    const board = {
-      motion: { kind: "draw", from: { x: 2, y: 3 }, to: { x: 3, y: 3 }, t: 0.5 }
-    }
-    canvas.controller.presentationPosition = { x: 2.5, y: 3 }
-
-    const segment = canvas.partialTrail(board)
-
-    fuzzyCompare(segment.origin.x, 2, 0.0001)
-    fuzzyCompare(segment.origin.y, 3, 0.0001)
-    fuzzyCompare(segment.endpoint.x, 2.5, 0.0001)
-    fuzzyCompare(segment.endpoint.y, 3, 0.0001)
-    board.motion.kind = "boundary"
-    compare(canvas.partialTrail(board), null)
   }
 
   function test_player_marker_is_dhh_avatar_with_two_cell_visual() {
@@ -227,8 +201,9 @@ TestCase {
     const avatar = findChild(gameCanvas, "playerAvatarFrame")
     verify(avatar !== null)
     const initialX = avatar.x
+    gameCanvas.controller.board.mode = "drawing"
     gameCanvas.controller.board.motion = {
-      kind: "advance", from: { x: 0, y: 2 }, to: { x: 1, y: 2 }, t: 0.5
+      kind: "draw", from: { x: 0.5, y: 2.5 }, to: { x: 1.5, y: 2.5 }, t: 0.5
     }
     gameCanvas.controller.frameChanged()
     tryVerify(function() { return avatar.x > initialX })

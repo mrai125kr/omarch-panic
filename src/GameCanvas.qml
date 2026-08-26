@@ -19,18 +19,23 @@ Item {
   property int _frameRevision: 0
   property var _cachedBoard: null
   property real _cachedClaimRatio: -1
+  property int _cachedTopologyRevision: -1
   property var _claimedSpans: []
   property var _unclaimedSpans: []
   property var _boundarySegments: []
 
-  function staticLayerDirty(cachedBoard, cachedClaimRatio, nextBoard, nextClaimRatio) {
+  function staticLayerDirty(cachedBoard, cachedClaimRatio, cachedTopologyRevision,
+      nextBoard, nextClaimRatio, nextTopologyRevision) {
     return cachedBoard !== nextBoard || cachedClaimRatio !== nextClaimRatio
+      || cachedTopologyRevision !== nextTopologyRevision
   }
 
   function ensureTopology(boardValue) {
     if (!boardValue) return
+    const topologyRevision = Number(boardValue.topologyRevision) || 0
     if (!staticLayerDirty(_cachedBoard, _cachedClaimRatio,
-        boardValue, controller.claimRatio)) return
+        _cachedTopologyRevision, boardValue, controller.claimRatio,
+        topologyRevision)) return
     const claimedSpans = []
     const unclaimedSpans = []
     const boundarySegments = []
@@ -52,18 +57,19 @@ Item {
           spanStart = x
           spanClaimed = isClaimed
         }
-        if (isClaimed) {
-          if (cellAt(x - 1, y) !== claimed) boundarySegments.push([x, y, x, y + 1])
-          if (cellAt(x, y - 1) !== claimed) boundarySegments.push([x, y, x + 1, y])
-          if (cellAt(x + 1, y) !== claimed) boundarySegments.push([x + 1, y, x + 1, y + 1])
-          if (cellAt(x, y + 1) !== claimed) boundarySegments.push([x, y + 1, x + 1, y + 1])
-        }
       }
       const spans = spanClaimed ? claimedSpans : unclaimedSpans
       spans.push([spanStart, y, width - spanStart])
     }
+    const contourSegments = boardValue.contour && boardValue.contour.segments
+      ? boardValue.contour.segments : []
+    for (let index = 0; index < contourSegments.length; index++) {
+      const segment = contourSegments[index]
+      boundarySegments.push([segment.x1, segment.y1, segment.x2, segment.y2])
+    }
     _cachedBoard = boardValue
     _cachedClaimRatio = controller.claimRatio
+    _cachedTopologyRevision = topologyRevision
     _claimedSpans = claimedSpans
     _unclaimedSpans = unclaimedSpans
     _boundarySegments = boundarySegments
@@ -79,65 +85,8 @@ Item {
       return controller.presentationPosition
     return BoardEngine.playerPosition(boardValue)
   }
-  function boundaryContourAnchor(boardValue, point) {
-    return boardValue && point
-      ? BoardEngine.boundaryContourAnchor(boardValue, point) : point
-  }
   function displayedPlayer(boardValue) {
-    const position = renderedPlayer(boardValue)
-    if (!boardValue || !position || boardValue.mode !== "boundary")
-      return position
-    const boundaryMotion = boardValue.motion && boardValue.motion.kind === "boundary"
-      ? boardValue.motion : boardValue.lastBoundaryMotion
-    if (boundaryMotion) {
-      const from = boundaryMotion.from
-      const to = boundaryMotion.to
-      const deltaX = to.x - from.x
-      const deltaY = to.y - from.y
-      const lengthSquared = deltaX * deltaX + deltaY * deltaY
-      const progress = lengthSquared > 0
-        ? Math.max(0, Math.min(1, ((position.x - from.x) * deltaX +
-          (position.y - from.y) * deltaY) / lengthSquared)) : 0
-      const fromAnchor = boundaryContourAnchor(boardValue, from)
-      const toAnchor = boundaryContourAnchor(boardValue, to)
-      return {
-        x: fromAnchor.x + (toAnchor.x - fromAnchor.x) * progress,
-        y: fromAnchor.y + (toAnchor.y - fromAnchor.y) * progress
-      }
-    }
-    const roundedX = Math.round(position.x)
-    const roundedY = Math.round(position.y)
-    const fractionX = position.x - Math.floor(position.x)
-    const fractionY = position.y - Math.floor(position.y)
-    if (fractionX > 0.0001 && fractionY < 0.0001) {
-      const left = boundaryContourAnchor(boardValue,
-        { x: Math.floor(position.x), y: roundedY })
-      const right = boundaryContourAnchor(boardValue,
-        { x: Math.ceil(position.x), y: roundedY })
-      return {
-        x: left.x + (right.x - left.x) * fractionX,
-        y: left.y + (right.y - left.y) * fractionX
-      }
-    }
-    if (fractionY > 0.0001 && fractionX < 0.0001) {
-      const top = boundaryContourAnchor(boardValue,
-        { x: roundedX, y: Math.floor(position.y) })
-      const bottom = boundaryContourAnchor(boardValue,
-        { x: roundedX, y: Math.ceil(position.y) })
-      return {
-        x: top.x + (bottom.x - top.x) * fractionY,
-        y: top.y + (bottom.y - top.y) * fractionY
-      }
-    }
-    return boundaryContourAnchor(boardValue, { x: roundedX, y: roundedY })
-  }
-  function partialTrail(boardValue) {
-    if (!boardValue || !boardValue.motion || boardValue.motion.kind !== "draw")
-      return null
-    return {
-      origin: boardValue.motion.from,
-      endpoint: renderedPlayer(boardValue)
-    }
+    return renderedPlayer(boardValue)
   }
   function projectileVisual(shot) {
     const visuals = {
@@ -231,7 +180,8 @@ Item {
     function onFrameChanged() {
       root._frameRevision++
       if (root.staticLayerDirty(root._cachedBoard, root._cachedClaimRatio,
-          root.board, root.controller.claimRatio))
+          root._cachedTopologyRevision, root.board, root.controller.claimRatio,
+          root.board ? Number(root.board.topologyRevision) || 0 : -1))
         staticCanvas.requestPaint()
       dynamicCanvas.requestPaint()
     }
@@ -444,18 +394,18 @@ Item {
         context.fillRect(trailPoint.x * cellWidth, trailPoint.y * cellHeight,
           cellWidth + 0.5, cellHeight + 0.5)
       }
-      const partial = root.partialTrail(boardValue)
-      if (partial) {
-        context.strokeStyle = context.fillStyle
-        context.lineWidth = Math.max(1, Math.min(cellWidth, cellHeight))
-        context.lineCap = "square"
-        context.beginPath()
-        context.moveTo((partial.origin.x + 0.5) * cellWidth,
-          (partial.origin.y + 0.5) * cellHeight)
-        context.lineTo((partial.endpoint.x + 0.5) * cellWidth,
-          (partial.endpoint.y + 0.5) * cellHeight)
-        context.stroke()
+      const trailSegments = BoardEngine.activeTrailSegments(boardValue)
+      context.strokeStyle = context.fillStyle
+      context.lineWidth = Math.max(1, Math.min(cellWidth, cellHeight))
+      context.lineCap = "square"
+      context.beginPath()
+      for (let segmentIndex = 0; segmentIndex < trailSegments.length;
+           segmentIndex++) {
+        const segment = trailSegments[segmentIndex]
+        context.moveTo(segment.x1 * cellWidth, segment.y1 * cellHeight)
+        context.lineTo(segment.x2 * cellWidth, segment.y2 * cellHeight)
       }
+      context.stroke()
       context.shadowBlur = 0
 
       function polygon(centerX, centerY, radius, sides, rotation) {
