@@ -19,6 +19,7 @@ QtObject {
   property bool autoTick: true
   readonly property bool testHooksEnabled: !autoTick
   property bool showControlHint: false
+  property string monitorIdentity: ""
 
   property var primaryEnemies: []
   property var sparks: []
@@ -31,7 +32,6 @@ QtObject {
   property real _accumulatedMilliseconds: 0
   property real _stateElapsedMilliseconds: 0
   property real _roundElapsedMilliseconds: 0
-  property real _movementProgress: 0
   property var _directionOrder: []
   property bool _hitGuarded: false
   property int _lastWarningSecond: 11
@@ -47,7 +47,17 @@ QtObject {
     interval: 16
     repeat: true
     running: root.autoTick
-    onTriggered: root.advance(interval)
+    onRunningChanged: {
+      if (running && root.elapsedClock) root.elapsedClock.restartMs()
+    }
+    onTriggered: {
+      root._productionTick()
+    }
+  }
+  property var elapsedClock: null
+
+  Component.onCompleted: {
+    if (elapsedClock) elapsedClock.restartMs()
   }
 
   function showTitle() {
@@ -102,7 +112,6 @@ QtObject {
     hudWarning = secondsRemaining <= 20
     speedMultiplier = 1
     _roundElapsedMilliseconds = 0
-    _movementProgress = 0
     _accumulatedMilliseconds = 0
     _hitGuarded = false
     _lastWarningSecond = 11
@@ -194,6 +203,10 @@ QtObject {
       _accumulatedMilliseconds = _accumulatedMilliseconds % fixedStepMilliseconds
   }
 
+  function _productionTick() {
+    if (elapsedClock) advance(elapsedClock.restartMs())
+  }
+
   function _advanceRoundClock(milliseconds) {
     const previousSeconds = secondsRemaining
     _roundElapsedMilliseconds += milliseconds
@@ -235,7 +248,7 @@ QtObject {
     let movedThisStep = false
     if (board.trail.length > 0) {
       const activeTrailCollision = BoardEngine.advanceEnemies(board, primaryEnemies, sparks, 0,
-        speedMultiplier, round.trailBias)
+        speedMultiplier, round.trailBias, round.redirectRate)
       if (activeTrailCollision.hit) {
         _loseLife(false)
         frameChanged()
@@ -250,34 +263,33 @@ QtObject {
       }
     } else {
       const direction = _activeDirection()
-      if (direction) {
-        _movementProgress += normalDistance
-        while (_movementProgress >= 1) {
-          const result = BoardEngine.stepPlayer(board, direction.x, direction.y)
-          _movementProgress -= 1
-          if (!result.moved) break
+      if (direction || board.motion) {
+        const dx = direction ? direction.x : 0
+        const dy = direction ? direction.y : 0
+        const result = BoardEngine.advancePlayer(board, dx, dy, normalDistance)
+        if (result.moved) {
           movedThisStep = true
           _hideControlHintForMovement()
-          soundRequested(board.mode === "drawing" ? "trail" : "move")
-          if (result.closed) {
-            const closure = BoardEngine.resolveClosure(board, primaryEnemies)
-            claimRatio = closure.ratio
-            sparks.forEach(function(spark) { spark.path = 0 })
-            soundRequested("claim")
-            if (_isRoundClear(claimRatio)) {
-              _clearRound()
-              frameChanged()
-              return
-            }
-            if (spaceHeld) BoardEngine.pressSpace(board)
-            break
+          if (result.reason === "drawing") soundRequested("trail")
+          else if (result.reason === "boundary") soundRequested("move")
+        }
+        if (result.closed) {
+          const closure = BoardEngine.resolveClosure(board, primaryEnemies)
+          claimRatio = closure.ratio
+          sparks.forEach(function(spark) { spark.path = 0 })
+          soundRequested("claim")
+          if (_isRoundClear(claimRatio)) {
+            _clearRound()
+            frameChanged()
+            return
           }
+          if (spaceHeld) BoardEngine.pressSpace(board)
         }
       }
     }
 
     const collision = BoardEngine.advanceEnemies(board, primaryEnemies, sparks, dt,
-      speedMultiplier, round.trailBias)
+      speedMultiplier, round.trailBias, round.redirectRate)
     if (collision.hit) _loseLife(false)
     claimRatio = BoardEngine.claimedRatio(board)
     _advanceControlHint(milliseconds, movedThisStep)
@@ -326,6 +338,15 @@ QtObject {
     _pausedState = state
     clearInput()
     state = "paused"
+  }
+
+  function handleMonitorChange(identity) {
+    if (!identity || identity === monitorIdentity) return false
+    monitorIdentity = identity
+    const wasPlaying = state === "playing"
+    pause()
+    if (!wasPlaying) clearInput()
+    return true
   }
 
   function resume() {

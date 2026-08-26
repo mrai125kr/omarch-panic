@@ -20,6 +20,7 @@ Item {
   property int usableY: 0
   property int usableWidth: 1200
   property int usableHeight: 750
+  property ElapsedTimer productionElapsedClock: ElapsedTimer {}
 
   Binding { target: Theme; property: "shellPaletteAvailable"; value: true }
   Binding { target: Theme; property: "shellBackground"; value: Commons.Color.background }
@@ -33,6 +34,30 @@ Item {
     for (let index = 0; index < screens.length; index++)
       if (screens[index] && screens[index].name === focusedName) return screens[index]
     return screens.length > 0 ? screens[0] : null
+  }
+
+  function screenForMonitor(monitor) {
+    if (!monitor) return null
+    const screens = Quickshell.screens || []
+    for (let index = 0; index < screens.length; index++)
+      if (screens[index] && screens[index].name === monitor.name) return screens[index]
+    return null
+  }
+
+  function handleGameMonitorChange() {
+    if (!root.opened) return false
+    const toplevel = Hyprland.activeToplevel
+    if (!toplevel || toplevel.title !== "Omarch Panic") return false
+    const monitor = toplevel.monitor || Hyprland.focusedMonitor
+    const nextScreen = screenForMonitor(monitor)
+    const identity = monitor && monitor.name ? monitor.name : (nextScreen ? nextScreen.name : "")
+    if (!nextScreen || !controller.handleMonitorChange(identity)) return false
+    root.targetScreen = nextScreen
+    configureWindowGeometry()
+    placementTimer.attempts = 0
+    placementTimer.phase = 4
+    placementTimer.restart()
+    return true
   }
 
   function configureWindowGeometry() {
@@ -68,6 +93,7 @@ Item {
       return
     }
     configureWindowGeometry()
+    controller.monitorIdentity = root.targetScreen.name || ""
     controller.showTitle()
     root.opened = true
     Qt.callLater(function() {
@@ -107,6 +133,7 @@ Item {
 
   GameController {
     id: controller
+    elapsedClock: root.productionElapsedClock
     onCloseRequested: root.dismiss()
   }
 
@@ -122,8 +149,18 @@ Item {
       if (root.opened && (!active || active.title !== "Omarch Panic")) {
         controller.pause()
         controller.clearInput()
+      } else if (root.opened) {
+        root.handleGameMonitorChange()
       }
     }
+    function onFocusedMonitorChanged() { root.handleGameMonitorChange() }
+  }
+
+  Connections {
+    target: root.opened && Hyprland.activeToplevel
+      && Hyprland.activeToplevel.title === "Omarch Panic" ? Hyprland.activeToplevel : null
+    ignoreUnknownSignals: true
+    function onMonitorChanged() { root.handleGameMonitorChange() }
   }
 
   Timer {

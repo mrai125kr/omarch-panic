@@ -21,7 +21,7 @@ function createBoard(width, height, startX, startY) {
     width: width, height: height, cells: cells,
     player: { x: startX, y: startY },
     origin: { x: startX, y: startY },
-    mode: "boundary", trail: [], retractProgress: 0,
+    mode: "boundary", trail: [], motion: null,
     lastDirection: { x: 0, y: 0 }, claimedInterior: 0,
     directionSeed: 1, boundaryPaths: []
   }
@@ -41,83 +41,184 @@ function movementResult(moved, closed, reason) {
   return { moved: moved, closed: closed, hit: false, reason: reason }
 }
 
+function clamp01(value) { return Math.max(0, Math.min(1, value)) }
+
+function playerPosition(board) {
+  if (!board.motion) return { x: board.player.x, y: board.player.y }
+  var t = clamp01(board.motion.t)
+  return {
+    x: board.motion.from.x + (board.motion.to.x - board.motion.from.x) * t,
+    y: board.motion.from.y + (board.motion.to.y - board.motion.from.y) * t
+  }
+}
+
 function pressSpace(board) {
   if (board.mode === "retracting") {
     board.mode = "drawing"
-    board.retractProgress = 0
   } else if (board.mode === "boundary") {
     board.mode = "drawing"
-    board.origin = { x: board.player.x, y: board.player.y }
-    board.lastDirection = { x: 0, y: 0 }
+    if (!board.motion || board.motion.kind !== "boundary") {
+      board.origin = { x: board.player.x, y: board.player.y }
+      board.lastDirection = { x: 0, y: 0 }
+    }
   }
   return board.mode
 }
 
 function releaseSpace(board) {
-  if (board.mode === "drawing")
-    board.mode = board.trail.length > 0 ? "retracting" : "boundary"
+  if (board.mode === "drawing") {
+    if (board.motion && board.motion.kind === "boundary")
+      board.mode = "boundary"
+    else
+      board.mode = board.trail.length > 0 || board.motion ? "retracting" : "boundary"
+  }
   return board.mode
 }
 
 function advanceRetraction(board, normalDistance) {
   if (board.mode !== "retracting") return { moved: false, returned: false }
-  board.retractProgress += normalDistance * 1.5
-  var removed = 0
-  while (board.retractProgress >= 1 && board.trail.length > 0) {
-    var point = board.trail.pop()
-    setCell(board, point.x, point.y, UNCLAIMED)
-    board.retractProgress -= 1
-    removed++
-    var tail = board.trail.length ? board.trail[board.trail.length - 1] : board.origin
-    board.player = { x: tail.x, y: tail.y }
+  var remaining = Math.max(0, normalDistance) * 1.5
+  var moved = false
+  var returned = false
+  while (remaining > 0 && board.mode === "retracting") {
+    if (board.motion && board.motion.kind === "draw") {
+      var reverseAmount = Math.min(remaining, board.motion.t)
+      board.motion.t = clamp01(board.motion.t - reverseAmount)
+      remaining -= reverseAmount
+      moved = moved || reverseAmount > 0
+      if (board.motion.t > 0) break
+      board.motion = null
+      continue
+    }
+    if (!board.motion) {
+      if (board.trail.length === 0) {
+        board.player = { x: board.origin.x, y: board.origin.y }
+        board.mode = "boundary"
+        board.lastDirection = { x: 0, y: 0 }
+        returned = true
+        break
+      }
+      var survivingTail = board.trail.length > 1
+        ? board.trail[board.trail.length - 2] : board.origin
+      board.motion = {
+        kind: "backtrack",
+        from: { x: board.player.x, y: board.player.y },
+        to: { x: survivingTail.x, y: survivingTail.y },
+        t: 0
+      }
+    }
+    var forwardAmount = Math.min(remaining, 1 - board.motion.t)
+    board.motion.t = clamp01(board.motion.t + forwardAmount)
+    remaining -= forwardAmount
+    moved = moved || forwardAmount > 0
+    if (board.motion.t < 1) break
+    var removed = board.trail.pop()
+    setCell(board, removed.x, removed.y, UNCLAIMED)
+    board.player = { x: board.motion.to.x, y: board.motion.to.y }
+    board.motion = null
   }
-  if (board.trail.length === 0) {
+  if (board.mode === "retracting" && board.trail.length === 0 && !board.motion) {
     board.player = { x: board.origin.x, y: board.origin.y }
     board.mode = "boundary"
-    board.retractProgress = 0
     board.lastDirection = { x: 0, y: 0 }
-    return { moved: removed > 0, returned: true }
+    returned = true
   }
-  return { moved: removed > 0, returned: false }
+  return { moved: moved, returned: returned }
 }
 
-function stepPlayer(board, dx, dy) {
+function startForwardMotion(board, dx, dy) {
   if (Math.abs(dx) + Math.abs(dy) !== 1)
-    return movementResult(false, false, "invalid-direction")
+    return "invalid-direction"
 
   var targetX = board.player.x + dx
   var targetY = board.player.y + dy
   if (!inBounds(board, targetX, targetY))
-    return movementResult(false, false, "out-of-bounds")
+    return "out-of-bounds"
 
   var targetCell = cellAt(board, targetX, targetY)
   if (board.mode === "boundary") {
-    if (targetCell !== CLAIMED)
-      return movementResult(false, false, "unclaimed")
-    board.player = { x: targetX, y: targetY }
-    return movementResult(true, false, "boundary")
+    if (targetCell !== CLAIMED || !isBoundaryCell(board, targetX, targetY))
+      return targetCell === CLAIMED ? "claimed-interior" : "unclaimed"
+    board.motion = {
+      kind: "boundary", from: { x: board.player.x, y: board.player.y },
+      to: { x: targetX, y: targetY }, t: 0
+    }
+    return ""
   }
 
   if (board.mode !== "drawing")
-    return movementResult(false, false, "not-moving")
+    return "not-moving"
 
   if (board.lastDirection.x === -dx && board.lastDirection.y === -dy)
-    return movementResult(false, false, "direct-reverse")
+    return "direct-reverse"
   if (targetCell === TRAIL)
-    return movementResult(false, false, "self-cross")
-  if (targetCell === CLAIMED) {
-    if (board.trail.length === 0)
-      return movementResult(false, false, "claimed")
-    board.player = { x: targetX, y: targetY }
-    board.lastDirection = { x: dx, y: dy }
-    return movementResult(true, true, "closed")
+    return "self-cross"
+  if (targetCell === CLAIMED && board.trail.length === 0)
+    return "claimed"
+  board.motion = {
+    kind: "draw", from: { x: board.player.x, y: board.player.y },
+    to: { x: targetX, y: targetY }, t: 0
   }
+  return ""
+}
 
-  board.player = { x: targetX, y: targetY }
+function commitForwardMotion(board) {
+  var motion = board.motion
+  board.player = { x: motion.to.x, y: motion.to.y }
+  board.motion = null
+  if (motion.kind === "boundary") {
+    if (board.mode === "drawing") {
+      board.origin = { x: board.player.x, y: board.player.y }
+      board.lastDirection = { x: 0, y: 0 }
+    }
+    return movementResult(true, false, "boundary")
+  }
+  var dx = motion.to.x - motion.from.x
+  var dy = motion.to.y - motion.from.y
   board.lastDirection = { x: dx, y: dy }
-  board.trail.push({ x: targetX, y: targetY })
-  setCell(board, targetX, targetY, TRAIL)
+  if (cellAt(board, motion.to.x, motion.to.y) === CLAIMED)
+    return movementResult(true, true, "closed")
+  board.trail.push({ x: motion.to.x, y: motion.to.y })
+  setCell(board, motion.to.x, motion.to.y, TRAIL)
   return movementResult(true, false, "drawing")
+}
+
+function advancePlayer(board, dx, dy, normalDistance) {
+  if (board.mode === "retracting") {
+    var retraction = advanceRetraction(board, normalDistance)
+    return movementResult(retraction.moved, false, retraction.returned ? "returned" : "retracting")
+  }
+  var remaining = Math.max(0, normalDistance)
+  var moved = false
+  var lastReason = ""
+  while (remaining > 0) {
+    if (board.motion && board.motion.kind === "backtrack") {
+      var outwardAmount = Math.min(remaining, board.motion.t)
+      board.motion.t = clamp01(board.motion.t - outwardAmount)
+      remaining -= outwardAmount
+      moved = moved || outwardAmount > 0
+      if (board.motion.t > 0) break
+      board.motion = null
+      continue
+    }
+    if (!board.motion) {
+      var blockedReason = startForwardMotion(board, dx, dy)
+      if (blockedReason) return movementResult(moved, false, blockedReason)
+    }
+    var amount = Math.min(remaining, 1 - board.motion.t)
+    board.motion.t = clamp01(board.motion.t + amount)
+    remaining -= amount
+    moved = moved || amount > 0
+    if (board.motion.t < 1) break
+    var result = commitForwardMotion(board)
+    lastReason = result.reason
+    if (result.closed) return result
+  }
+  return movementResult(moved, false, lastReason || (moved ? "moving" : ""))
+}
+
+function stepPlayer(board, dx, dy) {
+  return advancePlayer(board, dx, dy, 1)
 }
 
 function claimedRatio(board) {
@@ -203,7 +304,7 @@ function resolveClosure(board, primaryEnemies) {
 
   board.trail = []
   board.mode = "boundary"
-  board.retractProgress = 0
+  board.motion = null
   board.lastDirection = { x: 0, y: 0 }
   board.claimedInterior = Math.round(claimedRatio(board) * (board.width - 2) * (board.height - 2))
   if (claimed > 0) board.boundaryPaths = rebuildBoundaryPath(board)
@@ -213,7 +314,7 @@ function resolveClosure(board, primaryEnemies) {
 function createPrimaryEnemy(x, y, vx, vy, speed) {
   var length = Math.sqrt(vx * vx + vy * vy)
   if (length === 0) { vx = 1; vy = 0; length = 1 }
-  return { x: x, y: y, vx: vx / length, vy: vy / length, speed: speed }
+  return { x: x, y: y, vx: vx / length, vy: vy / length, speed: speed, redirectProgress: 0 }
 }
 
 function createSpark(pathIndex, direction, speed) {
@@ -289,12 +390,11 @@ function nearestTrailDirection(board, x, y) {
 
 function redirectEnemy(board, enemy, trailBias) {
   var candidates = [
-    { x: -enemy.vx, y: enemy.vy },
-    { x: enemy.vx, y: -enemy.vy },
-    { x: -enemy.vx, y: -enemy.vy }
+    { x: 1, y: 0 }, { x: -1, y: 0 }, { x: 0, y: 1 }, { x: 0, y: -1 }
   ]
   var open = []
   for (var i = 0; i < candidates.length; i++) {
+    if (candidates[i].x * enemy.vx + candidates[i].y * enemy.vy > 0.999) continue
     var candidateX = Math.round(enemy.x + candidates[i].x * 0.4)
     var candidateY = Math.round(enemy.y + candidates[i].y * 0.4)
     if (cellAt(board, candidateX, candidateY) !== CLAIMED) open.push(candidates[i])
@@ -320,7 +420,13 @@ function primaryCollision(board, enemy) {
   return ""
 }
 
-function advancePrimaryEnemy(board, enemy, dt, speedMultiplierValue, trailBias) {
+function advancePrimaryEnemy(board, enemy, dt, speedMultiplierValue, trailBias, redirectRate) {
+  redirectRate = Math.max(0, Number(redirectRate) || 0)
+  enemy.redirectProgress = Math.max(0, Number(enemy.redirectProgress) || 0) + Math.max(0, dt) * redirectRate
+  while (enemy.redirectProgress >= 1) {
+    redirectEnemy(board, enemy, trailBias)
+    enemy.redirectProgress -= 1
+  }
   var distance = Math.max(0, enemy.speed * speedMultiplierValue * dt)
   var steps = Math.max(1, Math.ceil(distance / 0.4))
   var stepDistance = steps > 0 ? distance / steps : 0
@@ -330,7 +436,7 @@ function advancePrimaryEnemy(board, enemy, dt, speedMultiplierValue, trailBias) 
     var nextX = enemy.x + enemy.vx * stepDistance
     var nextY = enemy.y + enemy.vy * stepDistance
     if (cellAt(board, Math.round(nextX), Math.round(nextY)) === CLAIMED) {
-      redirectEnemy(board, enemy, trailBias)
+      redirectEnemy(board, enemy, 0)
       nextX = enemy.x + enemy.vx * stepDistance
       nextY = enemy.y + enemy.vy * stepDistance
       if (cellAt(board, Math.round(nextX), Math.round(nextY)) === CLAIMED) continue
@@ -358,9 +464,10 @@ function advanceSpark(board, spark, dt, speedMultiplierValue) {
   return current.x === board.player.x && current.y === board.player.y ? "spark-player" : ""
 }
 
-function advanceEnemies(board, enemies, sparks, dt, speedMultiplierValue, trailBias) {
+function advanceEnemies(board, enemies, sparks, dt, speedMultiplierValue, trailBias, redirectRate) {
   for (var enemyIndex = 0; enemyIndex < enemies.length; enemyIndex++) {
-    var primaryReason = advancePrimaryEnemy(board, enemies[enemyIndex], dt, speedMultiplierValue, trailBias)
+    var primaryReason = advancePrimaryEnemy(board, enemies[enemyIndex], dt, speedMultiplierValue,
+      trailBias, redirectRate || 0)
     if (primaryReason) return { hit: true, reason: primaryReason }
   }
   for (var sparkIndex = 0; sparkIndex < sparks.length; sparkIndex++) {

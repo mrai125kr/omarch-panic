@@ -112,27 +112,98 @@ TestCase {
     return board
   }
 
-  function test_release_retracts_at_one_point_five() {
-    const board = drawingBoard()
+  function test_partial_first_edge_release_reverses_continuously_at_one_point_five() {
+    const board = BoardEngine.createBoard(12, 8, 0, 3)
+    BoardEngine.pressSpace(board)
+    BoardEngine.advancePlayer(board, 1, 0, 0.8)
+    fuzzyCompare(BoardEngine.playerPosition(board).x, 0.8, 0.0001)
+
     BoardEngine.releaseSpace(board)
     compare(board.mode, "retracting")
-    BoardEngine.advanceRetraction(board, 1)
-    compare(board.trail.length, 3)
-    compare(board.retractProgress, 0.5)
-    BoardEngine.advanceRetraction(board, 1)
-    compare(board.trail.length, 1)
-    compare(board.retractProgress, 0)
+    BoardEngine.advanceRetraction(board, 0.2)
+    fuzzyCompare(BoardEngine.playerPosition(board).x, 0.5, 0.0001)
+    compare(board.trail.length, 0)
   }
 
-  function test_press_during_retraction_resumes_from_current_cell() {
-    const board = drawingBoard()
+  function test_repress_during_partial_draw_has_no_jump_and_resumes_same_edge() {
+    const board = BoardEngine.createBoard(12, 8, 0, 3)
+    BoardEngine.pressSpace(board)
+    BoardEngine.advancePlayer(board, 1, 0, 0.8)
     BoardEngine.releaseSpace(board)
-    BoardEngine.advanceRetraction(board, 1)
+    BoardEngine.advanceRetraction(board, 0.2)
+    const before = BoardEngine.playerPosition(board)
     BoardEngine.pressSpace(board)
     compare(board.mode, "drawing")
-    compare(board.player.x, 3)
-    verify(BoardEngine.stepPlayer(board, 0, -1).moved)
+    fuzzyCompare(BoardEngine.playerPosition(board).x, before.x, 0.0001)
+    BoardEngine.advancePlayer(board, 0, -1, 0.5)
+    compare(board.player.x, 1)
+    compare(board.trail.length, 1)
+    fuzzyCompare(BoardEngine.playerPosition(board).x, 1, 0.0001)
+  }
+
+  function test_repress_during_partial_backtrack_unwinds_before_new_direction() {
+    const board = drawingBoard()
+    BoardEngine.releaseSpace(board)
+    BoardEngine.advanceRetraction(board, 0.4)
+    const before = BoardEngine.playerPosition(board)
     compare(board.trail.length, 4)
+    BoardEngine.pressSpace(board)
+    fuzzyCompare(BoardEngine.playerPosition(board).x, before.x, 0.0001)
+    BoardEngine.advancePlayer(board, 0, -1, 0.6)
+    fuzzyCompare(BoardEngine.playerPosition(board).x, 4, 0.0001)
+    compare(board.trail.length, 4)
+    BoardEngine.advancePlayer(board, 0, -1, 0.5)
+    fuzzyCompare(BoardEngine.playerPosition(board).y, 2.5, 0.0001)
+  }
+
+  function test_repeated_release_repress_preserves_position_and_history() {
+    const board = drawingBoard()
+    BoardEngine.releaseSpace(board)
+    BoardEngine.advanceRetraction(board, 0.2)
+    BoardEngine.pressSpace(board)
+    BoardEngine.advancePlayer(board, 1, 0, 0.1)
+    BoardEngine.releaseSpace(board)
+    BoardEngine.advanceRetraction(board, 0.1)
+    const before = BoardEngine.playerPosition(board)
+    const trailLength = board.trail.length
+    BoardEngine.pressSpace(board)
+    const after = BoardEngine.playerPosition(board)
+    fuzzyCompare(after.x, before.x, 0.0001)
+    fuzzyCompare(after.y, before.y, 0.0001)
+    compare(board.trail.length, trailLength)
+  }
+
+  function test_backtrack_does_not_pop_trail_before_edge_completion() {
+    const board = drawingBoard()
+    BoardEngine.releaseSpace(board)
+    BoardEngine.advanceRetraction(board, 0.6)
+    compare(board.trail.length, 4)
+    BoardEngine.advanceRetraction(board, 0.07)
+    compare(board.trail.length, 3)
+  }
+
+  function test_direction_change_applies_after_latched_edge() {
+    const board = BoardEngine.createBoard(12, 8, 0, 3)
+    BoardEngine.pressSpace(board)
+    BoardEngine.advancePlayer(board, 1, 0, 0.6)
+    BoardEngine.advancePlayer(board, 0, -1, 0.6)
+    compare(board.player.x, 1)
+    compare(board.player.y, 3)
+    fuzzyCompare(BoardEngine.playerPosition(board).y, 2.8, 0.0001)
+  }
+
+  function test_closure_occurs_only_when_claimed_edge_commits() {
+    const board = BoardEngine.createBoard(12, 8, 0, 3)
+    BoardEngine.pressSpace(board)
+    BoardEngine.advancePlayer(board, 1, 0, 1)
+    BoardEngine.advancePlayer(board, 0, -1, 1)
+    BoardEngine.advancePlayer(board, 0, -1, 1)
+    const partial = BoardEngine.advancePlayer(board, 0, -1, 0.99)
+    verify(!partial.closed)
+    compare(board.player.y, 1)
+    const committed = BoardEngine.advancePlayer(board, 1, 0, 0.01)
+    verify(committed.closed)
+    compare(board.player.y, 0)
   }
 
   function test_full_retraction_restores_origin() {
@@ -143,6 +214,18 @@ TestCase {
     compare(board.player.x, board.origin.x)
     compare(board.player.y, board.origin.y)
     compare(board.trail.length, 0)
+  }
+
+  function test_post_fill_boundary_rejects_claimed_interior_but_allows_edge() {
+    const board = BoardEngine.createBoard(8, 8, 0, 3)
+    for (let y = 1; y < 7; y++) {
+      BoardEngine.setCellForTest(board, 1, y, BoardEngine.CLAIMED)
+      BoardEngine.setCellForTest(board, 2, y, BoardEngine.CLAIMED)
+      BoardEngine.setCellForTest(board, 3, y, BoardEngine.CLAIMED)
+    }
+    board.player = { x: 3, y: 3 }
+    verify(!BoardEngine.stepPlayer(board, -1, 0).moved)
+    verify(BoardEngine.stepPlayer(board, 0, 1).moved)
   }
 
   function addVerticalTrail(board, x) {
@@ -198,6 +281,35 @@ TestCase {
     const result = BoardEngine.advanceEnemies(board, [enemy], [], 1, 1, 0)
     verify(result.hit)
     compare(result.reason, "primary-trail")
+  }
+
+  function test_primary_and_spark_collide_with_committed_player_cell() {
+    const board = BoardEngine.createBoard(12, 8, 0, 3)
+    const enemy = BoardEngine.createPrimaryEnemy(0, 3, 1, 0, 0)
+    compare(BoardEngine.advanceEnemies(board, [enemy], [], 0, 1, 0).reason, "primary-player")
+    board.boundaryPaths = [[{ x: 0, y: 3 }, { x: 0, y: 2 }]]
+    const spark = BoardEngine.createSpark(0, 1, 0)
+    compare(BoardEngine.advanceEnemies(board, [], [spark], 0, 1, 0).reason, "spark-player")
+  }
+
+  function test_redirect_rate_changes_deterministic_open_space_cadence() {
+    const slowBoard = BoardEngine.createBoard(20, 12, 0, 5)
+    const fastBoard = BoardEngine.createBoard(20, 12, 0, 5)
+    const slow = BoardEngine.createPrimaryEnemy(10, 6, 1, 0, 0)
+    const fast = BoardEngine.createPrimaryEnemy(10, 6, 1, 0, 0)
+    BoardEngine.advanceEnemies(slowBoard, [slow], [], 4, 1, 0, 0.16)
+    BoardEngine.advanceEnemies(fastBoard, [fast], [], 4, 1, 0, 0.30)
+    fuzzyCompare(slow.vx, 1, 0.0001)
+    verify(Math.abs(fast.vx - 1) > 0.0001 || Math.abs(fast.vy) > 0.0001)
+    verify(BoardEngine.cellAt(fastBoard, Math.round(fast.x + fast.vx), Math.round(fast.y + fast.vy)) !== BoardEngine.CLAIMED)
+  }
+
+  function test_zero_redirect_rate_does_not_redirect_in_open_space() {
+    const board = BoardEngine.createBoard(20, 12, 0, 5)
+    const enemy = BoardEngine.createPrimaryEnemy(10, 6, 1, 0, 0)
+    BoardEngine.advanceEnemies(board, [enemy], [], 20, 1, 1, 0)
+    fuzzyCompare(enemy.vx, 1, 0.0001)
+    fuzzyCompare(enemy.vy, 0, 0.0001)
   }
 
   function test_speed_multiplier_caps_at_one_point_three_five() {

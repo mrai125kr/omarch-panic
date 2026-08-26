@@ -1,5 +1,6 @@
 import QtQuick
 import "."
+import "BoardEngine.js" as BoardEngine
 
 Item {
   id: root
@@ -72,29 +73,7 @@ Item {
     return path[spark.index % path.length]
   }
   function renderedPlayer(boardValue) {
-    const fallback = { x: boardValue.player.x, y: boardValue.player.y }
-    if (!controller || boardValue.mode === "retracting" || typeof controller._activeDirection !== "function")
-      return fallback
-    const direction = controller._activeDirection()
-    const progress = Math.max(0, Math.min(0.999, Number(controller._movementProgress) || 0))
-    if (!direction || progress <= 0) return fallback
-    const targetX = boardValue.player.x + direction.x
-    const targetY = boardValue.player.y + direction.y
-    if (targetX < 0 || targetY < 0 || targetX >= boardValue.width || targetY >= boardValue.height)
-      return fallback
-    const targetCell = boardValue.cells[targetY * boardValue.width + targetX]
-    const claimed = 1
-    const trail = 2
-    let valid = boardValue.mode === "boundary" && targetCell === claimed
-    if (boardValue.mode === "drawing") {
-      const reversing = boardValue.lastDirection.x === -direction.x && boardValue.lastDirection.y === -direction.y
-      valid = !reversing && targetCell !== trail && (targetCell !== claimed || boardValue.trail.length > 0)
-    }
-    if (!valid) return fallback
-    return {
-      x: boardValue.player.x + direction.x * progress,
-      y: boardValue.player.y + direction.y * progress
-    }
+    return BoardEngine.playerPosition(boardValue)
   }
   function loadPortrait() {
     portraitFailed = false

@@ -52,6 +52,19 @@ TestCase {
     verify(!game.spaceHeld)
   }
 
+  function test_monitor_change_pauses_and_clears_input_once() {
+    const game = makeGame()
+    game.startCampaign(); game.beginPlayForTest()
+    game.monitorIdentity = "DP-1"
+    game.pressKey(Qt.Key_Right); game.pressKey(Qt.Key_Space)
+    verify(game.handleMonitorChange("DP-2"))
+    compare(game.state, "paused")
+    compare(Object.keys(game.heldDirections).length, 0)
+    verify(!game.spaceHeld)
+    verify(!game.handleMonitorChange("DP-2"))
+    compare(game.monitorIdentity, "DP-2")
+  }
+
   function test_third_hit_enters_game_over_and_retry_keeps_round() {
     const game = makeGame()
     game.startRound(4); game.beginPlayForTest()
@@ -128,6 +141,25 @@ TestCase {
       compare(warningSpy.signalArguments[index][0], "warning")
   }
 
+  function test_delayed_scheduled_tick_consumes_full_delta_once_with_physics_cap() {
+    const game = makeGame()
+    game.startCampaign(); game.beginPlayForTest()
+    game.primaryEnemies = []
+    game.sparks = []
+    const fakeClock = Qt.createQmlObject(`
+      import QtQuick
+      QtObject {
+        property var deltas: [1000, 0]
+        function restartMs() { return deltas.shift() }
+      }
+    `, this)
+    game.elapsedClock = fakeClock
+    game._productionTick()
+    game._productionTick()
+    fuzzyCompare(game.secondsRemaining, 81, 0.001)
+    verify(game._accumulatedMilliseconds < game.fixedStepMilliseconds)
+  }
+
   function test_most_recent_direction_has_priority() {
     const game = makeGame()
     game.startCampaign(); game.beginPlayForTest()
@@ -135,10 +167,11 @@ TestCase {
     game.pressKey(Qt.Key_Up)
     game.pressKey(Qt.Key_Down)
     advanceFrames(game, 200)
-    verify(game.board.player.y > startY)
+    const afterDown = BoardEngine.playerPosition(game.board).y
+    verify(afterDown > startY)
     game.releaseKey(Qt.Key_Down)
     advanceFrames(game, 200)
-    verify(game.board.player.y <= startY)
+    verify(BoardEngine.playerPosition(game.board).y < afterDown)
   }
 
   function test_pressure_never_exceeds_engine_cap() {
@@ -210,6 +243,32 @@ TestCase {
     BoardEngine.stepPlayer(game.board, 1, 0)
     game.primaryEnemies = [BoardEngine.createPrimaryEnemy(1, game.board.player.y, 1, 0, 0)]
 
+    game.advance(17)
+    compare(game.state, "life-lost")
+    compare(game.lives, 2)
+    game.advance(100)
+    compare(game.lives, 2)
+  }
+
+  function test_primary_touching_player_loses_exactly_one_life() {
+    const game = makeGame()
+    game.startCampaign(); game.beginPlayForTest()
+    game.sparks = []
+    game.primaryEnemies = [BoardEngine.createPrimaryEnemy(game.board.player.x,
+      game.board.player.y, 1, 0, 0)]
+    game.advance(17)
+    compare(game.state, "life-lost")
+    compare(game.lives, 2)
+    game.advance(100)
+    compare(game.lives, 2)
+  }
+
+  function test_spark_touching_player_loses_exactly_one_life() {
+    const game = makeGame()
+    game.startCampaign(); game.beginPlayForTest()
+    game.primaryEnemies = []
+    game.board.boundaryPaths = [[{ x: game.board.player.x, y: game.board.player.y }]]
+    game.sparks = [BoardEngine.createSpark(0, 1, 0)]
     game.advance(17)
     compare(game.state, "life-lost")
     compare(game.lives, 2)
