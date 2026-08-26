@@ -53,7 +53,7 @@ QtObject {
     repeat: true
     running: root.autoTick
     onRunningChanged: {
-      if (running && root.elapsedClock) root.elapsedClock.restartMs()
+      if (running) root._synchronizeElapsedClock(false)
     }
     onTriggered: {
       root._productionTick()
@@ -62,10 +62,11 @@ QtObject {
   property var elapsedClock: null
 
   Component.onCompleted: {
-    if (elapsedClock) elapsedClock.restartMs()
+    _synchronizeElapsedClock(false)
   }
 
   function showTitle() {
+    _synchronizeElapsedClock(false)
     clearInput()
     state = "title"
     roundIndex = -1
@@ -89,6 +90,7 @@ QtObject {
     const selectedRound = RoundData.at(index)
     if (!selectedRound)
       throw new Error("round index out of range: " + index)
+    _synchronizeElapsedClock(false)
     roundIndex = index
     round = selectedRound
     _createRoundInstance()
@@ -199,7 +201,21 @@ QtObject {
   }
 
   function _productionTick() {
-    if (elapsedClock) advance(elapsedClock.restartMs())
+    _synchronizeElapsedClock(state === "playing")
+  }
+
+  function _synchronizeElapsedClock(creditActivePlay) {
+    if (!elapsedClock) return
+    const milliseconds = elapsedClock.restartMs()
+    if (creditActivePlay && state === "playing") advance(milliseconds)
+  }
+
+  function beginPlaying() {
+    if (state !== "round-intro") return
+    _synchronizeElapsedClock(false)
+    state = "playing"
+    _stateElapsedMilliseconds = 0
+    frameChanged()
   }
 
   function _advanceRoundClock(milliseconds) {
@@ -221,8 +237,8 @@ QtObject {
     if (state === "round-intro") {
       _stateElapsedMilliseconds += milliseconds
       if (_stateElapsedMilliseconds >= 1500) {
-        state = "playing"
-        _stateElapsedMilliseconds = 0
+        beginPlaying()
+        return
       }
       frameChanged()
       return
@@ -342,6 +358,8 @@ QtObject {
 
   function pause() {
     if (state !== "playing") return
+    _synchronizeElapsedClock(true)
+    if (state !== "playing") return
     _pausedState = state
     clearInput()
     state = "paused"
@@ -358,6 +376,7 @@ QtObject {
 
   function resume() {
     if (state !== "paused") return
+    _synchronizeElapsedClock(false)
     state = _pausedState
   }
 
@@ -395,8 +414,7 @@ QtObject {
   function beginPlayForTest() {
     _requireTestHooks()
     if (state !== "round-intro") throw new Error("round is not in intro")
-    state = "playing"
-    _stateElapsedMilliseconds = 0
+    beginPlaying()
   }
 
   function loseLifeForTest() {

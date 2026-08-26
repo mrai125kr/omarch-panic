@@ -24,6 +24,21 @@ TestCase {
     return createTemporaryObject(subject, this)
   }
 
+  function statefulClock() {
+    return Qt.createQmlObject(`
+      import QtQuick
+      QtObject {
+        property real now: 0
+        property real baseline: 0
+        function restartMs() {
+          const delta = now - baseline
+          baseline = now
+          return delta
+        }
+      }
+    `, this)
+  }
+
   function containsText(item, pattern) {
     if (item && typeof item.text === "string" && pattern.test(item.text)) return true
     const children = item && item.children ? item.children : []
@@ -116,6 +131,26 @@ TestCase {
     verify(biography !== null)
     compare(biography.text,
       "Cofounder and CEO of Stripe, building economic infrastructure for the internet.")
+    screens.destroy()
+    wait(0)
+    screenController = null
+  }
+
+  function test_round_intro_space_skip_discards_inactive_clock_baseline() {
+    const game = makeGame()
+    const fakeClock = statefulClock()
+    game.elapsedClock = fakeClock
+    game.startCampaign()
+    fakeClock.now = 96000
+    screenController = game
+    const screens = createTemporaryObject(screensSubject, this)
+
+    verify(screens.handlePress(Qt.Key_Space))
+    compare(game.state, "playing")
+    fakeClock.now += 6000
+    game._productionTick()
+    fuzzyCompare(game.secondsRemaining, 174, 0.001)
+
     screens.destroy()
     wait(0)
     screenController = null

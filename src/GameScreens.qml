@@ -55,8 +55,7 @@ Item {
     if (key === Qt.Key_Space) {
       if (screenState === "title") controller.startCampaign()
       else if (screenState === "round-intro") {
-        controller.state = "playing"
-        controller.frameChanged()
+        controller.beginPlaying()
       } else if (screenState === "round-clear") controller.nextRound()
       else if (screenState === "ending") controller.showTitle()
       else return false

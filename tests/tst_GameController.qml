@@ -13,6 +13,21 @@ TestCase {
     return createTemporaryObject(subject, this)
   }
 
+  function statefulClock() {
+    return Qt.createQmlObject(`
+      import QtQuick
+      QtObject {
+        property real now: 0
+        property real baseline: 0
+        function restartMs() {
+          const delta = now - baseline
+          baseline = now
+          return delta
+        }
+      }
+    `, this)
+  }
+
   function advanceFrames(game, milliseconds) {
     let remaining = milliseconds
     while (remaining > 0) {
@@ -168,6 +183,56 @@ TestCase {
     game._productionTick()
     fuzzyCompare(game.secondsRemaining, 179, 0.001)
     verify(game._accumulatedMilliseconds < game.fixedStepMilliseconds)
+  }
+
+  function test_hidden_reopen_discards_inactive_clock_baseline() {
+    const game = makeGame()
+    const fakeClock = statefulClock()
+    game.elapsedClock = fakeClock
+    fakeClock.now = 96000
+
+    game.showTitle()
+    game.startCampaign()
+    game.beginPlaying()
+    fakeClock.now += 6000
+    game._productionTick()
+
+    fuzzyCompare(game.secondsRemaining, 174, 0.001)
+  }
+
+  function test_pause_resume_credits_only_active_play_time() {
+    const game = makeGame()
+    const fakeClock = statefulClock()
+    game.elapsedClock = fakeClock
+    game.startCampaign()
+    game.beginPlaying()
+
+    fakeClock.now += 1000
+    game.pause()
+    compare(game.state, "paused")
+    fuzzyCompare(game.secondsRemaining, 179, 0.001)
+
+    fakeClock.now += 96000
+    game.resume()
+    fakeClock.now += 1000
+    game._productionTick()
+
+    fuzzyCompare(game.secondsRemaining, 178, 0.001)
+  }
+
+  function test_pause_does_not_overwrite_state_from_credited_timeout() {
+    const game = makeGame()
+    const fakeClock = statefulClock()
+    game.elapsedClock = fakeClock
+    game.startCampaign()
+    game.beginPlaying()
+
+    fakeClock.now = 180000
+    game.pause()
+
+    compare(game.state, "life-lost")
+    compare(game.lives, 2)
+    fuzzyCompare(game.secondsRemaining, 0, 0.001)
   }
 
   function test_most_recent_direction_has_priority() {
