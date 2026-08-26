@@ -113,6 +113,8 @@ TestCase {
       'import QtTest; SignalSpy { signalName: "soundRequested" }', this)
     warningSpy.target = game
     game.startRound(9); game.beginPlayForTest()
+    game.primaryEnemies = []
+    game.sparks = []
     advanceFrames(game, 45050)
     verify(game.hudWarning)
     verify(game.secondsRemaining <= 20)
@@ -177,6 +179,8 @@ TestCase {
   function test_pressure_never_exceeds_engine_cap() {
     const game = makeGame()
     game.startRound(9); game.beginPlayForTest()
+    game.primaryEnemies = []
+    game.sparks = []
     advanceFrames(game, 64000)
     verify(game.speedMultiplier <= 1.35)
     verify(game.speedMultiplier > 1.3)

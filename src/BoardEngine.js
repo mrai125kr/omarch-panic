@@ -323,11 +323,32 @@ function createSpark(pathIndex, direction, speed) {
 
 function isBoundaryCell(board, x, y) {
   if (cellAt(board, x, y) !== CLAIMED) return false
+  if (x === 0 || y === 0 || x === board.width - 1 || y === board.height - 1)
+    return true
   return cellAt(board, x + 1, y) === UNCLAIMED || cellAt(board, x - 1, y) === UNCLAIMED ||
          cellAt(board, x, y + 1) === UNCLAIMED || cellAt(board, x, y - 1) === UNCLAIMED
 }
 
 function rebuildBoundaryPath(board) {
+  var hasInteriorClaimed = false
+  for (var interiorY = 1; interiorY < board.height - 1 && !hasInteriorClaimed; interiorY++)
+    for (var interiorX = 1; interiorX < board.width - 1; interiorX++)
+      if (cellAt(board, interiorX, interiorY) === CLAIMED) {
+        hasInteriorClaimed = true
+        break
+      }
+  if (!hasInteriorClaimed) {
+    var perimeter = []
+    for (var topX = 0; topX < board.width; topX++) perimeter.push({ x: topX, y: 0 })
+    for (var rightY = 1; rightY < board.height; rightY++)
+      perimeter.push({ x: board.width - 1, y: rightY })
+    for (var bottomX = board.width - 2; bottomX >= 0; bottomX--)
+      perimeter.push({ x: bottomX, y: board.height - 1 })
+    for (var leftY = board.height - 2; leftY > 0; leftY--)
+      perimeter.push({ x: 0, y: leftY })
+    board.boundaryPaths = [perimeter]
+    return board.boundaryPaths
+  }
   var boundary = {}
   var points = []
   for (var y = 0; y < board.height; y++) {

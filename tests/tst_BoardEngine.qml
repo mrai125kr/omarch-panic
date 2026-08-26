@@ -32,6 +32,59 @@ TestCase {
     compare(board.mode, "drawing")
   }
 
+  function perimeterClockwise(width, height) {
+    const points = []
+    for (let x = 0; x < width; x++) points.push({ x: x, y: 0 })
+    for (let y = 1; y < height; y++) points.push({ x: width - 1, y: y })
+    for (let x = width - 2; x >= 0; x--) points.push({ x: x, y: height - 1 })
+    for (let y = height - 2; y > 0; y--) points.push({ x: 0, y: y })
+    return points
+  }
+
+  function traversePerimeter(board, points, direction) {
+    const startIndex = points.findIndex(function(point) {
+      return point.x === board.player.x && point.y === board.player.y
+    })
+    verify(startIndex >= 0)
+    for (let offset = 1; offset <= points.length; offset++) {
+      const index = (startIndex + direction * offset + points.length * 2) % points.length
+      const previous = board.player
+      const target = points[index]
+      const result = BoardEngine.stepPlayer(board, target.x - previous.x, target.y - previous.y)
+      verify(result.moved)
+      compare(board.player.x, target.x)
+      compare(board.player.y, target.y)
+    }
+  }
+
+  function test_fixed_border_traverses_all_corners_in_both_directions() {
+    const clockwise = BoardEngine.createBoard(8, 6, 0, 3)
+    const counterclockwise = BoardEngine.createBoard(8, 6, 0, 3)
+    const perimeter = perimeterClockwise(8, 6)
+    traversePerimeter(clockwise, perimeter, 1)
+    traversePerimeter(counterclockwise, perimeter, -1)
+  }
+
+  function test_initial_spark_path_is_one_closed_adjacent_perimeter_with_corners() {
+    const board = BoardEngine.createBoard(8, 6, 0, 3)
+    const paths = BoardEngine.rebuildBoundaryPath(board)
+    compare(paths.length, 1)
+    const path = paths[0]
+    compare(path.length, 24)
+    const seen = ({})
+    for (let index = 0; index < path.length; index++) {
+      const point = path[index]
+      const next = path[(index + 1) % path.length]
+      compare(Math.abs(next.x - point.x) + Math.abs(next.y - point.y), 1)
+      seen[point.x + "," + point.y] = true
+    }
+    verify(seen["0,0"])
+    verify(seen["7,0"])
+    verify(seen["7,5"])
+    verify(seen["0,5"])
+    compare(Object.keys(seen).length, path.length)
+  }
+
   function test_rejects_direct_reverse_without_closing() {
     const board = BoardEngine.createBoard(12, 8, 0, 3)
     BoardEngine.pressSpace(board)
