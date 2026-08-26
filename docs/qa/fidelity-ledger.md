@@ -288,3 +288,50 @@ made that the locked desktop created both reported notch shapes, corridors, or
 the full live held-input sequence after a fresh process restart. A single real
 restart and direct live pass remain required after the session is naturally
 unlocked.
+
+## Same-round life resume and frame-delivery correction
+
+Fresh correction verification at 2026-08-27 07:40 KST used source commit
+`efc3c1397a2ffdfeca16e1e713f1902427e8779a`.
+
+- The unlocked pre-correction live follow-up restarted Quickshell from PID
+  47486 to 100694 and reproduced both user reports. A controlled death changed
+  from the same drawing board to a new `round-intro` board after 600 ms,
+  resetting the timer and position. The 1200x750 60 fps capture
+  `/tmp/omarch-panic-task6-live-adversarial.mp4` contained 59 identical-frame
+  transitions in 1,680 active-play transitions; its longest movement plateau
+  held five identical frames for about 66.7 ms. The monitor was 60.030 Hz with
+  VRR off. The live HUD still read `CLAIM 24%` in that evidence.
+- The correction keeps the exact board, stage, revealed cells, ratio, ordinary
+  hit timer, enemy state, items, and effects after a non-final life loss. It
+  removes only an unfinished trail and returns the player to that cut's saved
+  exact contour origin. The 600 ms loss beat now resumes directly into play.
+  Immediate projectiles and the current telegraph are consumed; one second of
+  direct-contact grace allows enemies and projectiles to keep simulating while
+  a newly drawn trail remains vulnerable. A non-final timeout preserves round
+  progress but refills the clock and resets warning/speed pressure, avoiding a
+  chained loss at zero seconds.
+- Production elapsed time now prefers `ElapsedTimer.restartNs() / 1e6` instead
+  of discarding fractional milliseconds through `restartMs()`. Both Canvas
+  layers request `Canvas.Threaded`, moving raster graphics commands from the
+  cooperative application render path to private rendering threads. The live
+  metric is now `REVEALED ##%`; result screens still omit a percentage.
+- The complete offscreen suite passed 185 tests with 0 failed, 0 skipped, and
+  0 blacklisted. New coverage includes exact active-cut cancellation, preserved
+  board/stage identity, moving-hazard simulation through grace, projectile
+  progress and expiry, active-trail damage during grace, timeout refill without
+  chained life loss, last-life timeout, nanosecond clock selection, threaded
+  Canvas properties, and the REVEALED copy contract.
+- `qmllint` exited 0 with only the 14 previously documented dynamic shell
+  import/type warnings. `omarchy plugin validate .`, `git diff --check`, and
+  the focused BoardEngine, GalsPanicEngine, GameController, GameCanvas, and
+  Campaign suites all exited 0. Independent correction review approved both
+  lifecycle fixes after its two Important findings were resolved.
+
+The session naturally relocked before the corrected runtime could be
+synchronized or exercised in the real desktop. Lock IPC currently reports
+`locked: true`, `sessionLocked: true`, and `secure: true`. No installed files
+were replaced, no shell restart was attempted, and the lock was not bypassed.
+The remaining completion gate is one naturally unlocked synchronization,
+fresh-shell direct life-resume and long-motion pass, 60 fps plateau analysis,
+then final installed checksum parity and branch integration.
