@@ -57,6 +57,28 @@ function releaseSpace(board) {
   return board.mode
 }
 
+function advanceRetraction(board, normalDistance) {
+  if (board.mode !== "retracting") return { moved: false, returned: false }
+  board.retractProgress += normalDistance * 1.5
+  var removed = 0
+  while (board.retractProgress >= 1 && board.trail.length > 0) {
+    var point = board.trail.pop()
+    setCell(board, point.x, point.y, UNCLAIMED)
+    board.retractProgress -= 1
+    removed++
+    var tail = board.trail.length ? board.trail[board.trail.length - 1] : board.origin
+    board.player = { x: tail.x, y: tail.y }
+  }
+  if (board.trail.length === 0) {
+    board.player = { x: board.origin.x, y: board.origin.y }
+    board.mode = "boundary"
+    board.retractProgress = 0
+    board.lastDirection = { x: 0, y: 0 }
+    return { moved: removed > 0, returned: true }
+  }
+  return { moved: removed > 0, returned: false }
+}
+
 function stepPlayer(board, dx, dy) {
   if (Math.abs(dx) + Math.abs(dy) !== 1)
     return movementResult(false, false, "invalid-direction")

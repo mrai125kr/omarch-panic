@@ -101,4 +101,47 @@ TestCase {
     compare(board.player.y, 2)
     compare(BoardEngine.trailCells(board).length, trailLength)
   }
+
+  function drawingBoard() {
+    const board = BoardEngine.createBoard(12, 8, 0, 3)
+    BoardEngine.pressSpace(board)
+    BoardEngine.stepPlayer(board, 1, 0)
+    BoardEngine.stepPlayer(board, 1, 0)
+    BoardEngine.stepPlayer(board, 1, 0)
+    BoardEngine.stepPlayer(board, 1, 0)
+    return board
+  }
+
+  function test_release_retracts_at_one_point_five() {
+    const board = drawingBoard()
+    BoardEngine.releaseSpace(board)
+    compare(board.mode, "retracting")
+    BoardEngine.advanceRetraction(board, 1)
+    compare(board.trail.length, 3)
+    compare(board.retractProgress, 0.5)
+    BoardEngine.advanceRetraction(board, 1)
+    compare(board.trail.length, 1)
+    compare(board.retractProgress, 0)
+  }
+
+  function test_press_during_retraction_resumes_from_current_cell() {
+    const board = drawingBoard()
+    BoardEngine.releaseSpace(board)
+    BoardEngine.advanceRetraction(board, 1)
+    BoardEngine.pressSpace(board)
+    compare(board.mode, "drawing")
+    compare(board.player.x, 3)
+    verify(BoardEngine.stepPlayer(board, 0, -1).moved)
+    compare(board.trail.length, 4)
+  }
+
+  function test_full_retraction_restores_origin() {
+    const board = drawingBoard()
+    BoardEngine.releaseSpace(board)
+    BoardEngine.advanceRetraction(board, 8)
+    compare(board.mode, "boundary")
+    compare(board.player.x, board.origin.x)
+    compare(board.player.y, board.origin.y)
+    compare(board.trail.length, 0)
+  }
 }
