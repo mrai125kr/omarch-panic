@@ -22,6 +22,17 @@ TestCase {
     compare(BoardEngine.cellAt(board, 5, 4), BoardEngine.UNCLAIMED)
   }
 
+  function test_create_maps_start_cell_to_exposed_edge_midpoint() {
+    const board = BoardEngine.createBoard(12, 8, 0, 3)
+    compare(board.topologyRevision, 1)
+    verify(BoardEngine.boundaryStateIsValid(board))
+    const segment = board.contour.segments[board.boundary.segmentIndex]
+    compare(segment.claimedX, 0)
+    compare(segment.claimedY, 3)
+    fuzzyCompare(BoardEngine.playerPosition(board).x, 1, 0.000001)
+    fuzzyCompare(BoardEngine.playerPosition(board).y, 3.5, 0.000001)
+  }
+
   function test_boundary_and_draw_movement() {
     const board = BoardEngine.createBoard(12, 8, 0, 3)
     verify(!BoardEngine.stepPlayer(board, 1, 0).moved)
@@ -48,39 +59,6 @@ TestCase {
     const board = BoardEngine.createBoard(8, 6, 0, 3)
     verify(!BoardEngine.advancePlayer(board, 1, 0, 1, false).moved)
     compare(board.mode, "boundary")
-  }
-
-  function perimeterClockwise(width, height) {
-    const points = []
-    for (let x = 0; x < width; x++) points.push({ x: x, y: 0 })
-    for (let y = 1; y < height; y++) points.push({ x: width - 1, y: y })
-    for (let x = width - 2; x >= 0; x--) points.push({ x: x, y: height - 1 })
-    for (let y = height - 2; y > 0; y--) points.push({ x: 0, y: y })
-    return points
-  }
-
-  function traversePerimeter(board, points, direction) {
-    const startIndex = points.findIndex(function(point) {
-      return point.x === board.player.x && point.y === board.player.y
-    })
-    verify(startIndex >= 0)
-    for (let offset = 1; offset <= points.length; offset++) {
-      const index = (startIndex + direction * offset + points.length * 2) % points.length
-      const previous = board.player
-      const target = points[index]
-      const result = BoardEngine.stepPlayer(board, target.x - previous.x, target.y - previous.y)
-      verify(result.moved)
-      compare(board.player.x, target.x)
-      compare(board.player.y, target.y)
-    }
-  }
-
-  function test_fixed_border_traverses_all_corners_in_both_directions() {
-    const clockwise = BoardEngine.createBoard(8, 6, 0, 3)
-    const counterclockwise = BoardEngine.createBoard(8, 6, 0, 3)
-    const perimeter = perimeterClockwise(8, 6)
-    traversePerimeter(clockwise, perimeter, 1)
-    traversePerimeter(counterclockwise, perimeter, -1)
   }
 
   function test_initial_spark_path_is_one_closed_adjacent_perimeter_with_corners() {
@@ -188,12 +166,14 @@ TestCase {
     const board = BoardEngine.createBoard(12, 8, 0, 3)
     BoardEngine.pressSpace(board)
     BoardEngine.advancePlayer(board, 1, 0, 0.8, true)
-    fuzzyCompare(BoardEngine.playerPosition(board).x, 0.8, 0.0001)
+    fuzzyCompare(BoardEngine.playerPosition(board).x, 1, 0.0001)
+    fuzzyCompare(BoardEngine.playerPosition(board).y, 3.1, 0.0001)
 
     BoardEngine.releaseSpace(board)
     compare(board.mode, "retracting")
     BoardEngine.advanceRetraction(board, 0.2)
-    fuzzyCompare(BoardEngine.playerPosition(board).x, 0.5, 0.0001)
+    fuzzyCompare(BoardEngine.playerPosition(board).x, 1, 0.0001)
+    fuzzyCompare(BoardEngine.playerPosition(board).y, 3.25, 0.0001)
     compare(board.trail.length, 0)
   }
 
@@ -308,58 +288,132 @@ TestCase {
     return board
   }
 
-  function test_boundary_move_follows_straight_contour_across_hidden_corner_cell() {
+  function concaveContourBoard() {
+    const board = filledBoard(7, 7)
+    const unclaimed = [
+      [2, 2], [3, 2], [4, 2],
+      [2, 3],
+      [2, 4], [3, 4]
+    ]
+    for (let index = 0; index < unclaimed.length; index++)
+      BoardEngine.setCellForTest(board, unclaimed[index][0], unclaimed[index][1],
+        BoardEngine.UNCLAIMED)
+    BoardEngine.rebuildContour(board)
+    return board
+  }
+
+  function checkerboardContourBoard() {
     const board = filledBoard(6, 6)
-    BoardEngine.setCellForTest(board, 2, 1, BoardEngine.UNCLAIMED)
-    BoardEngine.setCellForTest(board, 3, 2, BoardEngine.UNCLAIMED)
+    BoardEngine.setCellForTest(board, 2, 2, BoardEngine.UNCLAIMED)
     BoardEngine.setCellForTest(board, 3, 3, BoardEngine.UNCLAIMED)
-    board.player = { x: 3, y: 1 }
-
-    const result = BoardEngine.stepPlayer(board, 0, 1, false)
-
-    verify(result.moved)
-    compare(board.player.x, 2)
-    compare(board.player.y, 3)
+    BoardEngine.rebuildContour(board)
+    return board
   }
 
-  function test_reverse_boundary_move_skips_the_same_hidden_corner_cell() {
-    const board = filledBoard(6, 6)
-    BoardEngine.setCellForTest(board, 2, 1, BoardEngine.UNCLAIMED)
-    BoardEngine.setCellForTest(board, 3, 2, BoardEngine.UNCLAIMED)
-    BoardEngine.setCellForTest(board, 3, 3, BoardEngine.UNCLAIMED)
-    board.player = { x: 2, y: 3 }
-
-    const result = BoardEngine.stepPlayer(board, 0, -1, false)
-
-    verify(result.moved)
-    compare(board.player.x, 3)
-    compare(board.player.y, 1)
+  function assertPositionOnCanonicalContour(board) {
+    const point = BoardEngine.playerPosition(board)
+    verify(BoardEngine.pointIsOnContour(board, point))
+    verify(BoardEngine.boundaryStateIsValid(board))
   }
 
-  function test_boundary_move_rejects_cell_with_opposite_unclaimed_sides() {
-    const board = filledBoard(7, 5)
-    BoardEngine.setCellForTest(board, 1, 2, BoardEngine.UNCLAIMED)
-    BoardEngine.setCellForTest(board, 3, 1, BoardEngine.UNCLAIMED)
-    BoardEngine.setCellForTest(board, 3, 3, BoardEngine.UNCLAIMED)
-    board.player = { x: 2, y: 2 }
+  function assertEverySegmentMovesBothWays(board) {
+    const offsets = [0, 0.25, 0.5, 0.75, 1]
+    for (let segmentIndex = 0; segmentIndex < board.contour.segments.length;
+         segmentIndex++) {
+      const segment = board.contour.segments[segmentIndex]
+      for (let offsetIndex = 0; offsetIndex < offsets.length; offsetIndex++) {
+        const offset = offsets[offsetIndex]
+        BoardEngine.setBoundaryPositionForTest(board, segmentIndex, offset)
+        const before = BoardEngine.playerPosition(board)
+        const forward = BoardEngine.advancePlayer(board, segment.dx, segment.dy,
+          0.125, false)
+        assertPositionOnCanonicalContour(board)
+        const successor = board.contour.segments[segment.successor]
+        const successorContinues = successor.dx === segment.dx
+          && successor.dy === segment.dy
+        if (offset < 1) {
+          verify(forward.moved)
+          compare(board.boundary.segmentIndex, segmentIndex)
+          fuzzyCompare(board.boundary.offset, offset + 0.125, 0.000001)
+        } else if (successorContinues) {
+          verify(forward.moved)
+          compare(board.boundary.segmentIndex, segment.successor)
+          fuzzyCompare(board.boundary.offset, 0.125, 0.000001)
+        } else {
+          verify(!forward.moved)
+          compare(forward.reason, "direction-blocked")
+          compare(board.boundary.segmentIndex, segmentIndex)
+          fuzzyCompare(board.boundary.offset, 1, 0.000001)
+          fuzzyCompare(BoardEngine.playerPosition(board).x, before.x, 0.000001)
+          fuzzyCompare(BoardEngine.playerPosition(board).y, before.y, 0.000001)
+        }
 
-    const result = BoardEngine.stepPlayer(board, 1, 0, false)
-
-    verify(!result.moved)
-    compare(board.player.x, 2)
-    compare(board.player.y, 2)
+        BoardEngine.setBoundaryPositionForTest(board, segmentIndex, offset)
+        const reverseBefore = BoardEngine.playerPosition(board)
+        const reverse = BoardEngine.advancePlayer(board, -segment.dx, -segment.dy,
+          0.125, false)
+        assertPositionOnCanonicalContour(board)
+        const predecessor = board.contour.segments[segment.predecessor]
+        const predecessorContinues = predecessor.dx === segment.dx
+          && predecessor.dy === segment.dy
+        if (offset > 0) {
+          verify(reverse.moved)
+          compare(board.boundary.segmentIndex, segmentIndex)
+          fuzzyCompare(board.boundary.offset, offset - 0.125, 0.000001)
+        } else if (predecessorContinues) {
+          verify(reverse.moved)
+          compare(board.boundary.segmentIndex, segment.predecessor)
+          fuzzyCompare(board.boundary.offset, 0.875, 0.000001)
+        } else {
+          verify(!reverse.moved)
+          compare(reverse.reason, "direction-blocked")
+          compare(board.boundary.segmentIndex, segmentIndex)
+          fuzzyCompare(board.boundary.offset, 0, 0.000001)
+          fuzzyCompare(BoardEngine.playerPosition(board).x, reverseBefore.x, 0.000001)
+          fuzzyCompare(BoardEngine.playerPosition(board).y, reverseBefore.y, 0.000001)
+        }
+      }
+    }
   }
 
-  function test_boundary_move_rejects_outer_cell_detached_from_unclaimed_contour() {
-    const board = BoardEngine.createBoard(7, 6, 0, 3)
-    BoardEngine.setCellForTest(board, 2, 1, BoardEngine.CLAIMED)
-    board.player = { x: 1, y: 0 }
+  function test_concave_and_checkerboard_segments_move_exactly_both_ways() {
+    assertEverySegmentMovesBothWays(concaveContourBoard())
+    assertEverySegmentMovesBothWays(checkerboardContourBoard())
+  }
 
-    const result = BoardEngine.stepPlayer(board, 1, 0, false)
+  function test_checkerboard_walk_stays_on_original_cycle() {
+    const board = checkerboardContourBoard()
+    const checkerboardVertex = "3,3"
+    const ports = board.contour.portsByVertex[checkerboardVertex]
+    compare(ports.length, 2)
+    let startSegment = -1
+    for (let index = 0; index < board.contour.segments.length; index++) {
+      const segment = board.contour.segments[index]
+      if (segment.x2 === 3 && segment.y2 === 3) {
+        startSegment = index
+        break
+      }
+    }
+    verify(startSegment >= 0)
+    BoardEngine.setBoundaryPositionForTest(board, startSegment, 0.5)
+    const originalCycle = BoardEngine.boundaryCycleIndex(board)
+    verify(originalCycle >= 0)
+    const cycleLength = board.contour.cycles[originalCycle].length
 
-    verify(!result.moved)
-    compare(board.player.x, 1)
-    compare(board.player.y, 0)
+    for (let step = 0; step < cycleLength; step++) {
+      const segment = board.contour.segments[board.boundary.segmentIndex]
+      BoardEngine.advancePlayer(board, segment.dx, segment.dy,
+        1 - board.boundary.offset, false)
+      compare(BoardEngine.boundaryCycleIndex(board), originalCycle)
+      assertPositionOnCanonicalContour(board)
+      const successor = board.contour.segments[segment.successor]
+      const result = BoardEngine.advancePlayer(board, successor.dx, successor.dy,
+        0.25, false)
+      verify(result.moved)
+      compare(board.boundary.segmentIndex, segment.successor)
+      compare(BoardEngine.boundaryCycleIndex(board), originalCycle)
+      assertPositionOnCanonicalContour(board)
+    }
   }
 
   function addVerticalTrail(board, x) {
@@ -421,9 +475,11 @@ TestCase {
 
   function test_primary_and_spark_collide_with_committed_player_cell() {
     const board = BoardEngine.createBoard(12, 8, 0, 3)
-    const enemy = BoardEngine.createPrimaryEnemy(0, 3, 1, 0, 0)
+    BoardEngine.advancePlayer(board, 1, 0, 1, true)
+    BoardEngine.setCellForTest(board, 1, 3, BoardEngine.UNCLAIMED)
+    const enemy = BoardEngine.createPrimaryEnemy(1, 3, 1, 0, 0)
     compare(BoardEngine.advanceEnemies(board, [enemy], [], 0, 1, 0).reason, "primary-player")
-    board.boundaryPaths = [[{ x: 0, y: 3 }, { x: 0, y: 2 }]]
+    board.boundaryPaths = [[{ x: 1, y: 3 }, { x: 1, y: 2 }]]
     const spark = BoardEngine.createSpark(0, 1, 0)
     compare(BoardEngine.advanceEnemies(board, [], [spark], 0, 1, 0).reason, "spark-player")
   }

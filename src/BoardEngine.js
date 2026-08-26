@@ -1,4 +1,5 @@
 .pragma library
+.import "ContourEngine.js" as ContourEngine
 
 var UNCLAIMED = 0
 var CLAIMED = 1
@@ -20,13 +21,16 @@ function createBoard(width, height, startX, startY) {
   var board = {
     width: width, height: height, cells: cells,
     player: { x: startX, y: startY },
+    start: { x: startX, y: startY },
     origin: { x: startX, y: startY },
-    mode: "boundary", trail: [], motion: null, lastBoundaryMotion: null,
+    mode: "boundary", trail: [], motion: null,
     lastDirection: { x: 0, y: 0 }, claimedInterior: 0,
-    directionSeed: 1, boundaryPaths: []
+    directionSeed: 1, boundaryPaths: [], contour: null,
+    boundary: { segmentIndex: -1, offset: 0.5 }, topologyRevision: 0
   }
   for (var x = 0; x < width; x++) { setCell(board, x, 0, CLAIMED); setCell(board, x, height - 1, CLAIMED) }
   for (var y = 0; y < height; y++) { setCell(board, 0, y, CLAIMED); setCell(board, width - 1, y, CLAIMED) }
+  rebuildContour(board)
   return board
 }
 
@@ -44,6 +48,9 @@ function movementResult(moved, closed, reason) {
 function clamp01(value) { return Math.max(0, Math.min(1, value)) }
 
 function playerPosition(board) {
+  if (board.mode === "boundary" && boundaryStateIsValid(board))
+    return ContourEngine.position(board.contour, board.boundary.segmentIndex,
+                                  board.boundary.offset)
   if (!board.motion) return { x: board.player.x, y: board.player.y }
   var t = clamp01(board.motion.t)
   return {
@@ -52,136 +59,153 @@ function playerPosition(board) {
   }
 }
 
-function unclaimedNeighborDirections(board, x, y) {
-  var directions = [
-    { x: 1, y: 0 }, { x: -1, y: 0 },
-    { x: 0, y: 1 }, { x: 0, y: -1 }
-  ]
-  var unclaimed = []
-  for (var index = 0; index < directions.length; index++) {
-    var direction = directions[index]
-    if (cellAt(board, x + direction.x, y + direction.y) === UNCLAIMED)
-      unclaimed.push(direction)
-  }
-  return unclaimed
+function startSideMatches(board, segment) {
+  var start = board.start
+  if (start.x === 0 && segment.x1 === 1 && segment.x2 === 1) return true
+  if (start.x === board.width - 1 && segment.x1 === board.width - 1
+      && segment.x2 === board.width - 1) return true
+  if (start.y === 0 && segment.y1 === 1 && segment.y2 === 1) return true
+  if (start.y === board.height - 1 && segment.y1 === board.height - 1
+      && segment.y2 === board.height - 1) return true
+  return false
 }
 
-function outerDiagonalUnclaimedDirections(board, x, y) {
-  var candidates = []
-  if (y === 0 || y === board.height - 1) {
-    var inwardY = y === 0 ? 1 : -1
-    candidates.push({ x: -1, y: inwardY }, { x: 1, y: inwardY })
-  }
-  if (x === 0 || x === board.width - 1) {
-    var inwardX = x === 0 ? 1 : -1
-    candidates.push({ x: inwardX, y: -1 }, { x: inwardX, y: 1 })
-  }
-  var unclaimed = []
-  var seen = {}
-  for (var index = 0; index < candidates.length; index++) {
-    var direction = candidates[index]
-    var key = direction.x + "," + direction.y
-    if (!seen[key] && cellAt(board, x + direction.x, y + direction.y) === UNCLAIMED) {
-      seen[key] = true
-      unclaimed.push(direction)
-    }
-  }
-  return unclaimed
+function syncBoundaryPlayer(board) {
+  var point = ContourEngine.position(board.contour, board.boundary.segmentIndex,
+                                     board.boundary.offset)
+  board.player = { x: point.x, y: point.y }
 }
 
-function boundaryContourAnchor(board, point) {
-  var directions = unclaimedNeighborDirections(board, point.x, point.y)
-  var offsetX = 0
-  var offsetY = 0
-  for (var index = 0; index < directions.length; index++) {
-    offsetX += directions[index].x * 0.5
-    offsetY += directions[index].y * 0.5
-  }
-  if (directions.length === 0) {
-    var diagonals = outerDiagonalUnclaimedDirections(board, point.x, point.y)
-    if (diagonals.length === 1) {
-      offsetX = diagonals[0].x * 0.5
-      offsetY = diagonals[0].y * 0.5
-    }
-  }
-  return { x: point.x + offsetX, y: point.y + offsetY }
-}
-
-function isNavigableBoundaryCell(board, x, y) {
-  if (cellAt(board, x, y) !== CLAIMED) return false
-  var directions = unclaimedNeighborDirections(board, x, y)
-  if (directions.length === 1) return true
-  if (directions.length === 2) {
-    return directions[0].x + directions[1].x !== 0 ||
-      directions[0].y + directions[1].y !== 0
-  }
-  if (directions.length !== 0) return false
-  return outerDiagonalUnclaimedDirections(board, x, y).length === 1
-}
-
-function samePoint(first, second) {
-  return Math.abs(first.x - second.x) < 0.0001 &&
-    Math.abs(first.y - second.y) < 0.0001
-}
-
-function boundaryTravelTarget(board, dx, dy) {
-  var current = { x: board.player.x, y: board.player.y }
-  var currentAnchor = boundaryContourAnchor(board, current)
-  var directions = [
-    { x: 1, y: 0 }, { x: -1, y: 0 },
-    { x: 0, y: 1 }, { x: 0, y: -1 }
-  ]
-  var diagonals = [
-    { x: 1, y: 1 }, { x: 1, y: -1 },
-    { x: -1, y: 1 }, { x: -1, y: -1 }
-  ]
-  var best = null
+function rebuildContour(board) {
+  board.contour = ContourEngine.build(board.width, board.height, board.cells,
+                                      CLAIMED, UNCLAIMED)
+  board.topologyRevision = (Number(board.topologyRevision) || 0) + 1
+  var bestIndex = -1
   var bestDistance = Infinity
-  function consider(point) {
-    if (point.x === current.x && point.y === current.y) return
-    if (!isNavigableBoundaryCell(board, point.x, point.y)) return
-    var anchor = boundaryContourAnchor(board, point)
-    var deltaX = anchor.x - currentAnchor.x
-    var deltaY = anchor.y - currentAnchor.y
-    var forward = deltaX * dx + deltaY * dy
-    var sideways = deltaX * dy - deltaY * dx
-    if (forward <= 0.0001 || Math.abs(sideways) >= 0.0001) return
-    var canonical = { x: point.x, y: point.y }
-    var canonicalProgress = point.x * dx + point.y * dy
-    for (var peerIndex = 0; peerIndex < diagonals.length; peerIndex++) {
-      var peerDirection = diagonals[peerIndex]
-      var peer = { x: point.x + peerDirection.x, y: point.y + peerDirection.y }
-      if (!isNavigableBoundaryCell(board, peer.x, peer.y) ||
-          !samePoint(boundaryContourAnchor(board, peer), anchor)) continue
-      var peerProgress = peer.x * dx + peer.y * dy
-      if (peerProgress > canonicalProgress) {
-        canonical = peer
-        canonicalProgress = peerProgress
-      }
-    }
-    if (forward < bestDistance) {
-      best = canonical
-      bestDistance = forward
+  var bestClaimsStart = false
+  for (var index = 0; index < board.contour.segments.length; index++) {
+    var segment = board.contour.segments[index]
+    if (!startSideMatches(board, segment)) continue
+    var midpointX = (segment.x1 + segment.x2) * 0.5
+    var midpointY = (segment.y1 + segment.y2) * 0.5
+    var deltaX = midpointX - board.start.x
+    var deltaY = midpointY - board.start.y
+    var distance = deltaX * deltaX + deltaY * deltaY
+    var claimsStart = segment.claimedX === board.start.x
+                   && segment.claimedY === board.start.y
+    if ((claimsStart && !bestClaimsStart)
+        || (claimsStart === bestClaimsStart && distance < bestDistance)) {
+      bestDistance = distance
+      bestIndex = index
+      bestClaimsStart = claimsStart
     }
   }
-  for (var index = 0; index < directions.length; index++) {
-    var direction = directions[index]
-    consider({ x: current.x + direction.x, y: current.y + direction.y })
-  }
-  if (best) return best
+  board.boundary = { segmentIndex: bestIndex, offset: 0.5 }
+  if (bestIndex >= 0) syncBoundaryPlayer(board)
+  return board.contour
+}
 
-  for (var diagonalIndex = 0; diagonalIndex < diagonals.length; diagonalIndex++) {
-    var diagonal = diagonals[diagonalIndex]
-    var bridge = { x: current.x + diagonal.x, y: current.y + diagonal.y }
-    if (!isNavigableBoundaryCell(board, bridge.x, bridge.y) ||
-        !samePoint(boundaryContourAnchor(board, bridge), currentAnchor)) continue
-    for (var bridgeDirectionIndex = 0;
-        bridgeDirectionIndex < directions.length; bridgeDirectionIndex++) {
-      var bridgeDirection = directions[bridgeDirectionIndex]
-      consider({ x: bridge.x + bridgeDirection.x, y: bridge.y + bridgeDirection.y })
-    }
+function setBoundaryPositionForTest(board, segmentIndex, offset) {
+  if (!board.contour || segmentIndex < 0
+      || segmentIndex >= board.contour.segments.length)
+    throw new Error("boundary segment index is out of range")
+  board.boundary = { segmentIndex: segmentIndex, offset: clamp01(offset) }
+  board.mode = "boundary"
+  board.motion = null
+  syncBoundaryPlayer(board)
+}
+
+function boundaryStateIsValid(board) {
+  if (!board || !board.contour || !board.contour.segments || !board.boundary)
+    return false
+  var segmentIndex = board.boundary.segmentIndex
+  var offset = board.boundary.offset
+  return isFiniteInteger(segmentIndex) && segmentIndex >= 0
+      && segmentIndex < board.contour.segments.length
+      && typeof offset === "number" && isFinite(offset)
+      && offset >= 0 && offset <= 1
+}
+
+function pointIsOnContour(board, point) {
+  if (!board || !board.contour || !point) return false
+  for (var index = 0; index < board.contour.segments.length; index++)
+    if (ContourEngine.containsPoint(board.contour.segments[index], point))
+      return true
+  return false
+}
+
+function boundaryCycleIndex(board) {
+  if (!boundaryStateIsValid(board)) return -1
+  for (var cycleIndex = 0; cycleIndex < board.contour.cycles.length;
+       cycleIndex++)
+    if (board.contour.cycles[cycleIndex].indexOf(board.boundary.segmentIndex) >= 0)
+      return cycleIndex
+  return -1
+}
+
+function sameDirection(dx, dy, segment, direction) {
+  return direction > 0
+    ? dx === segment.dx && dy === segment.dy
+    : dx === -segment.dx && dy === -segment.dy
+}
+
+function startBoundaryDraw(board, dx, dy) {
+  var segment = board.contour.segments[board.boundary.segmentIndex]
+  var inwardX = segment.unclaimedX - segment.claimedX
+  var inwardY = segment.unclaimedY - segment.claimedY
+  if (dx !== inwardX || dy !== inwardY) return false
+  var from = playerPosition(board)
+  board.origin = { x: from.x, y: from.y }
+  board.lastDirection = { x: 0, y: 0 }
+  board.mode = "drawing"
+  board.motion = {
+    kind: "draw", from: { x: from.x, y: from.y },
+    to: { x: segment.unclaimedX, y: segment.unclaimedY }, t: 0
   }
-  return best
+  return true
+}
+
+function advanceBoundary(board, dx, dy, normalDistance) {
+  if (Math.abs(dx) + Math.abs(dy) !== 1 || !boundaryStateIsValid(board))
+    return movementResult(false, false, "direction-blocked")
+  var remaining = Math.max(0, normalDistance)
+  if (remaining === 0) return movementResult(false, false, "")
+  var moved = false
+  var epsilon = 0.000001
+
+  while (remaining > epsilon) {
+    var segment = board.contour.segments[board.boundary.segmentIndex]
+    var direction = 0
+    if (sameDirection(dx, dy, segment, 1)) direction = 1
+    else if (sameDirection(dx, dy, segment, -1)) direction = -1
+
+    if (board.boundary.offset >= 1 - epsilon && direction !== -1) {
+      var successor = board.contour.segments[segment.successor]
+      if (!sameDirection(dx, dy, successor, 1)) break
+      board.boundary = { segmentIndex: segment.successor, offset: 0 }
+      segment = successor
+      direction = 1
+    } else if (board.boundary.offset <= epsilon && direction !== 1) {
+      var predecessor = board.contour.segments[segment.predecessor]
+      if (!sameDirection(dx, dy, predecessor, -1)) break
+      board.boundary = { segmentIndex: segment.predecessor, offset: 1 }
+      segment = predecessor
+      direction = -1
+    } else if (direction === 0) {
+      break
+    }
+
+    var available = direction > 0 ? 1 - board.boundary.offset
+                                  : board.boundary.offset
+    var amount = Math.min(remaining, available)
+    board.boundary.offset = clamp01(board.boundary.offset + direction * amount)
+    remaining -= amount
+    moved = moved || amount > epsilon
+    syncBoundaryPlayer(board)
+    if (amount <= epsilon) break
+  }
+  syncBoundaryPlayer(board)
+  return movementResult(moved, false, moved ? "boundary" : "direction-blocked")
 }
 
 function pressSpace(board) {
@@ -261,28 +285,7 @@ function startForwardMotion(board, dx, dy, drawIntent) {
 
   var targetCell = cellAt(board, targetX, targetY)
   if (board.mode === "boundary") {
-    var boundaryTarget = boundaryTravelTarget(board, dx, dy)
-    if (boundaryTarget) {
-      board.motion = {
-        kind: "boundary", from: { x: board.player.x, y: board.player.y },
-        to: { x: boundaryTarget.x, y: boundaryTarget.y }, t: 0
-      }
-      return ""
-    }
-    if (targetCell === CLAIMED)
-      return isBoundaryCell(board, targetX, targetY)
-        ? "ambiguous-boundary" : "claimed-interior"
-    if (targetCell !== UNCLAIMED) return "self-cross"
-    if (!drawIntent) return "unclaimed"
-    board.origin = { x: board.player.x, y: board.player.y }
-    board.lastDirection = { x: 0, y: 0 }
-    board.lastBoundaryMotion = null
-    board.mode = "drawing"
-    board.motion = {
-      kind: "draw", from: { x: board.player.x, y: board.player.y },
-      to: { x: targetX, y: targetY }, t: 0
-    }
-    return ""
+    return "direction-blocked"
   }
 
   if (board.mode !== "drawing")
@@ -305,13 +308,6 @@ function commitForwardMotion(board) {
   var motion = board.motion
   board.player = { x: motion.to.x, y: motion.to.y }
   board.motion = null
-  if (motion.kind === "boundary") {
-    board.lastBoundaryMotion = {
-      from: { x: motion.from.x, y: motion.from.y },
-      to: { x: motion.to.x, y: motion.to.y }
-    }
-    return movementResult(true, false, "boundary")
-  }
   var dx = motion.to.x - motion.from.x
   var dy = motion.to.y - motion.from.y
   board.lastDirection = { x: dx, y: dy }
@@ -325,6 +321,14 @@ function commitForwardMotion(board) {
 }
 
 function advancePlayer(board, dx, dy, normalDistance, drawIntent) {
+  if (board.mode === "boundary") {
+    if (drawIntent && boundaryStateIsValid(board)
+        && startBoundaryDraw(board, dx, dy)) {
+      // Continue below so the first draw edge consumes this frame's distance.
+    } else {
+      return advanceBoundary(board, dx, dy, normalDistance)
+    }
+  }
   if (board.mode === "retracting") {
     var retraction = advanceRetraction(board, normalDistance)
     return movementResult(retraction.moved, false, retraction.returned ? "returned" : "retracting")
@@ -466,7 +470,6 @@ function resolveClosure(board, boss, minorEnemies) {
   board.trail = []
   board.mode = "boundary"
   board.motion = null
-  board.lastBoundaryMotion = null
   board.lastDirection = { x: 0, y: 0 }
   board.claimedInterior = Math.round(claimedRatio(board) * (board.width - 2) * (board.height - 2))
   if (claimed > 0) board.boundaryPaths = rebuildBoundaryPath(board)
