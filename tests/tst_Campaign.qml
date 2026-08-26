@@ -99,6 +99,36 @@ TestCase {
     compare(game.state, "ending")
   }
 
+  function test_round_intro_biography_binds_to_active_round() {
+    const game = makeGame()
+    game.startRound(1)
+    screenController = game
+    const screens = createTemporaryObject(screensSubject, this)
+    const biography = findChild(screens, "roundIntroBio")
+    verify(biography !== null)
+    compare(biography.text,
+      "Cofounder and CEO of Stripe, building economic infrastructure for the internet.")
+    screens.destroy()
+    wait(0)
+    screenController = null
+  }
+
+  function test_round_clear_biography_binds_to_active_round() {
+    const game = makeGame()
+    game.startRound(2)
+    game.beginPlayForTest()
+    game.clearRoundForTest()
+    screenController = game
+    const screens = createTemporaryObject(screensSubject, this)
+    const biography = findChild(screens, "roundClearBio")
+    verify(biography !== null)
+    compare(biography.text,
+      "Cofounder and CEO of Dropbox, making files easy to access across computers.")
+    screens.destroy()
+    wait(0)
+    screenController = null
+  }
+
   function test_test_hooks_are_disabled_in_production() {
     const game = createTemporaryObject(productionSubject, this)
     verify(!game.testHooksEnabled)

@@ -150,7 +150,16 @@ Item {
         text: root.round ? root.round.handle + " · " + root.round.organization : ""
         color: Theme.muted; font.family: Theme.fontFamily; font.pixelSize: Math.max(14, root.height * 0.023)
       }
-      Item { width: 1; height: root.height * 0.06 }
+      Text {
+        objectName: "roundIntroBio"
+        width: parent.width
+        text: root.round ? root.round.bio : ""
+        color: Theme.primary
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.WordWrap
+        font.family: Theme.fontFamily; font.pixelSize: Math.max(13, root.height * 0.020)
+      }
+      Item { width: 1; height: root.height * 0.035 }
       Text {
         anchors.horizontalCenter: parent.horizontalCenter
         text: "READY " + Math.max(1, Math.ceil((1500 - root.controller._stateElapsedMilliseconds) / 1000))
@@ -192,7 +201,7 @@ Item {
     Rectangle { anchors.fill: parent; color: "transparent"; border.color: Theme.border; border.width: 1 }
     Column {
       anchors { verticalCenter: parent.verticalCenter; right: parent.right; rightMargin: parent.width * 0.07 }
-      width: parent.width * 0.48
+      width: parent.width * 0.40
       spacing: parent.height * 0.016
       Text {
         text: "SECTOR " + String(root.controller.roundIndex + 1).padStart(2, "0") + " SECURED"
@@ -205,7 +214,15 @@ Item {
       }
       Text { text: root.round ? root.round.name.toUpperCase() : ""; color: Theme.signal; font.family: Theme.fontFamily; font.pixelSize: Math.max(20, root.height * 0.032); font.bold: true }
       Text { text: root.round ? root.round.handle + " · " + root.round.organization : ""; color: Theme.muted; font.family: Theme.fontFamily; font.pixelSize: Math.max(13, root.height * 0.021) }
-      Item { width: 1; height: root.height * 0.035 }
+      Text {
+        objectName: "roundClearBio"
+        width: parent.width
+        text: root.round ? root.round.bio : ""
+        color: Theme.primary
+        wrapMode: Text.WordWrap
+        font.family: Theme.fontFamily; font.pixelSize: Math.max(12, root.height * 0.018)
+      }
+      Item { width: 1; height: root.height * 0.018 }
       Text { text: "CLAIMED " + Math.round(root.controller.claimRatio * 100) + "%"; color: Theme.primary; font.family: Theme.fontFamily; font.pixelSize: Math.max(17, root.height * 0.027); font.bold: true }
       Item { width: 1; height: root.height * 0.04 }
       Text { text: "SPACE · NEXT ROUND"; color: Theme.signal; font.family: Theme.fontFamily; font.pixelSize: Math.max(14, root.height * 0.023); font.bold: true }

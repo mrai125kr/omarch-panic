@@ -9,6 +9,8 @@ Item {
   readonly property string portraitSource: controller && controller.round
     ? Qt.resolvedUrl("../assets/portraits/" + controller.round.portrait) : ""
   readonly property string patronName: controller && controller.round ? controller.round.name : "PATRON"
+  readonly property bool showPatronBio: controller && controller.state === "playing"
+    && controller.claimRatio > 0 && board && board.mode !== "retracting"
   property string loadedPortrait: ""
   property bool portraitFailed: false
   property var _cachedBoard: null
@@ -170,6 +172,7 @@ Item {
     border.color: Theme.muted
     border.width: 1
     visible: root.controller && root.controller.showControlHint && root.controller.state === "playing"
+      && root.controller.claimRatio <= 0
     Text {
       id: hintText
       anchors.centerIn: parent
@@ -314,6 +317,46 @@ Item {
       context.strokeStyle = Theme.background; context.lineWidth = 1
       context.strokeRect(playerX - playerSize * 0.25, playerY - playerSize * 0.25, playerSize * 0.5, playerSize * 0.5)
       context.restore()
+    }
+  }
+
+  Rectangle {
+    objectName: "gameplayBioPanel"
+    anchors {
+      horizontalCenter: parent.horizontalCenter
+      top: canvas.bottom
+      bottom: parent.bottom
+      topMargin: root.height * 0.006
+      bottomMargin: root.height * 0.010
+    }
+    width: root.width * 0.76
+    color: Theme.background
+    border.color: Theme.muted
+    border.width: 1
+    visible: root.showPatronBio
+
+    Column {
+      anchors { fill: parent; leftMargin: root.width * 0.015; rightMargin: root.width * 0.015; topMargin: root.height * 0.006; bottomMargin: root.height * 0.006 }
+      spacing: root.height * 0.003
+      Text {
+        objectName: "gameplayBioName"
+        width: parent.width
+        text: root.controller && root.controller.round
+          ? root.controller.round.name.toUpperCase() + " · " + root.controller.round.organization : ""
+        color: Theme.signal
+        elide: Text.ElideRight
+        font.family: Theme.fontFamily; font.pixelSize: Math.max(11, root.height * 0.017); font.bold: true
+      }
+      Text {
+        objectName: "gameplayBioText"
+        width: parent.width
+        text: root.controller && root.controller.round ? root.controller.round.bio : ""
+        color: Theme.primary
+        wrapMode: Text.WordWrap
+        maximumLineCount: 2
+        elide: Text.ElideRight
+        font.family: Theme.fontFamily; font.pixelSize: Math.max(10, root.height * 0.015)
+      }
     }
   }
 
