@@ -122,6 +122,11 @@ TestCase {
       "jack-dorsey.png", "brendan-iribe.png", "matthew-prince.png",
       "michael-dell.png", "tobi-lutke.png", "peter-steinberger.png", "dhh.png"
     ]
+    const expectedFallbacks = [
+      "JASON FRIED", "PATRICK COLLISON", "DREW HOUSTON", "JACK DORSEY",
+      "BRENDAN IRIBE", "MATTHEW PRINCE", "MICHAEL DELL", "TOBI LÜTKE",
+      "PETER STEINBERGER", "DHH"
+    ]
     const game = makeGame()
     game.startRound(9)
     game.beginPlayForTest()
@@ -140,7 +145,7 @@ TestCase {
       verify(String(portrait.source).startsWith("file:"))
       verify(String(portrait.source).endsWith("/assets/portraits/" + expectedPortraits[index]))
       verify(fallback !== null)
-      verify(fallback.text.length > 0)
+      compare(fallback.text, expectedFallbacks[index])
       compare(label.text, expectedLabels[index])
     }
 
