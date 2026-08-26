@@ -554,37 +554,44 @@ Item {
     }
   }
 
-  Rectangle {
-    id: playerAvatarFrame
-    objectName: "playerAvatarFrame"
-    property url avatarSource: Qt.resolvedUrl("../assets/portraits/dhh.png")
-    width: root.board ? dynamicCanvas.width / Math.max(1, root.board.width) * root.playerVisualCells : 0
-    height: width
-    radius: width / 2
+  Item {
+    id: playerPlayfieldClip
+    objectName: "playerPlayfieldClip"
+    anchors.fill: dynamicCanvas
     clip: true
-    border.width: Math.max(1, width * 0.10)
-    border.color: root.board && (root.board.mode === "retracting"
-      || (root.controller.activeEffects && root.controller.activeEffects.playerSlowMs > 0))
-      ? Theme.urgent : Theme.signal
     visible: !!root.board
     z: dynamicCanvas.z + 1
-    x: {
-      const revision = root._frameRevision
-      if (!root.board) return dynamicCanvas.x
-      const position = root.renderedPlayer(root.board)
-      return dynamicCanvas.x + (position.x + 0.5) * dynamicCanvas.width / root.board.width - width / 2
-    }
-    y: {
-      const revision = root._frameRevision
-      if (!root.board) return dynamicCanvas.y
-      const position = root.renderedPlayer(root.board)
-      return dynamicCanvas.y + (position.y + 0.5) * dynamicCanvas.height / root.board.height - height / 2
-    }
 
-    Image {
-      anchors.fill: parent
-      source: parent.avatarSource
-      fillMode: Image.PreserveAspectCrop
+    Rectangle {
+      id: playerAvatarFrame
+      objectName: "playerAvatarFrame"
+      property url avatarSource: Qt.resolvedUrl("../assets/portraits/dhh.png")
+      width: root.board ? playerPlayfieldClip.width / Math.max(1, root.board.width) * root.playerVisualCells : 0
+      height: width
+      radius: width / 2
+      clip: true
+      border.width: Math.max(1, width * 0.10)
+      border.color: root.board && (root.board.mode === "retracting"
+        || (root.controller.activeEffects && root.controller.activeEffects.playerSlowMs > 0))
+        ? Theme.urgent : Theme.signal
+      x: {
+        const revision = root._frameRevision
+        if (!root.board) return 0
+        const position = root.renderedPlayer(root.board)
+        return (position.x + 0.5) * playerPlayfieldClip.width / root.board.width - width / 2
+      }
+      y: {
+        const revision = root._frameRevision
+        if (!root.board) return 0
+        const position = root.renderedPlayer(root.board)
+        return (position.y + 0.5) * playerPlayfieldClip.height / root.board.height - height / 2
+      }
+
+      Image {
+        anchors.fill: parent
+        source: parent.avatarSource
+        fillMode: Image.PreserveAspectCrop
+      }
     }
   }
 

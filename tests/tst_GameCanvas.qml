@@ -118,6 +118,29 @@ TestCase {
     verify(String(avatar.avatarSource).endsWith("/assets/portraits/dhh.png"))
   }
 
+  function test_player_visual_overflow_is_clipped_at_outer_playfield_edges() {
+    const gameCanvas = createTemporaryObject(subject, null)
+    const avatar = findChild(gameCanvas, "playerAvatarFrame")
+    const playerClip = findChild(gameCanvas, "playerPlayfieldClip")
+    const dynamicCanvas = findChild(gameCanvas, "dynamicCanvas")
+
+    verify(avatar !== null)
+    verify(playerClip !== null)
+    verify(dynamicCanvas !== null)
+    verify(playerClip.clip)
+    verify(avatar.parent === playerClip)
+    compare(playerClip.x, dynamicCanvas.x)
+    compare(playerClip.y, dynamicCanvas.y)
+    compare(playerClip.width, dynamicCanvas.width)
+    compare(playerClip.height, dynamicCanvas.height)
+
+    gameCanvas.controller.presentationPosition = { x: 7, y: 5 }
+    gameCanvas.controller.frameChanged()
+    wait(0)
+    verify(avatar.x + avatar.width > playerClip.width)
+    verify(avatar.y + avatar.height > playerClip.height)
+  }
+
   function test_player_marker_refreshes_after_nested_motion_changes() {
     const gameCanvas = createTemporaryObject(subject, null)
     const avatar = findChild(gameCanvas, "playerAvatarFrame")

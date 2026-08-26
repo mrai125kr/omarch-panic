@@ -156,6 +156,26 @@ TestCase {
     screenController = null
   }
 
+  function test_space_activates_selected_pause_menu_option() {
+    const game = makeGame()
+    game.startCampaign()
+    game.beginPlayForTest()
+    game.pause()
+    compare(game.state, "paused")
+    screenController = game
+    const screens = createTemporaryObject(screensSubject, this)
+
+    try {
+      compare(screens.menuSelection, 0)
+      verify(screens.handlePress(Qt.Key_Space))
+      compare(game.state, "playing")
+    } finally {
+      screens.destroy()
+      wait(0)
+      screenController = null
+    }
+  }
+
   function test_round_clear_biography_binds_to_active_round() {
     const game = makeGame()
     game.startRound(2)

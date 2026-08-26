@@ -48,7 +48,7 @@ Item {
       menuSelection = (menuSelection + 1) % menuCount
       return true
     }
-    if ((key === Qt.Key_Return || key === Qt.Key_Enter) && isMenu) {
+    if ((key === Qt.Key_Return || key === Qt.Key_Enter || key === Qt.Key_Space) && isMenu) {
       activateMenu()
       return true
     }
