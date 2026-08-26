@@ -92,6 +92,44 @@ TestCase {
     fuzzyCompare(position.y, 1.5, 0.0001)
   }
 
+  function test_boundary_player_is_drawn_on_unclaimed_contour_not_claimed_cell_center() {
+    const canvas = createTemporaryObject(subject, this)
+    const board = {
+      width: 5, height: 5,
+      cells: [1,1,1,1,1,
+              1,0,0,1,1,
+              1,0,0,1,1,
+              1,0,0,1,1,
+              1,1,1,1,1],
+      player: { x: 3, y: 2 }, mode: "boundary", trail: [], motion: null
+    }
+    canvas.controller.presentationPosition = { x: 3, y: 2 }
+
+    const position = canvas.displayedPlayer(board)
+
+    fuzzyCompare(position.x, 2.5, 0.0001)
+    fuzzyCompare(position.y, 2, 0.0001)
+  }
+
+  function test_drawing_player_keeps_authoritative_trail_position() {
+    const canvas = createTemporaryObject(subject, this)
+    const board = {
+      width: 5, height: 5,
+      cells: [1,1,1,1,1,
+              1,0,0,1,1,
+              1,0,2,1,1,
+              1,0,0,1,1,
+              1,1,1,1,1],
+      player: { x: 2, y: 2 }, mode: "drawing", trail: [{ x: 2, y: 2 }], motion: null
+    }
+    canvas.controller.presentationPosition = { x: 2.25, y: 2 }
+
+    const position = canvas.displayedPlayer(board)
+
+    fuzzyCompare(position.x, 2.25, 0.0001)
+    fuzzyCompare(position.y, 2, 0.0001)
+  }
+
   function test_partial_trail_uses_presented_fractional_draw_endpoint() {
     const canvas = createTemporaryObject(subject, this)
     const board = {

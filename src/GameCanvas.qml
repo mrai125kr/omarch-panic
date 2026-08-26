@@ -79,6 +79,54 @@ Item {
       return controller.presentationPosition
     return BoardEngine.playerPosition(boardValue)
   }
+  function boundaryContourAnchor(boardValue, point) {
+    if (!boardValue || !point) return point
+    const directions = [
+      { x: 1, y: 0 }, { x: -1, y: 0 },
+      { x: 0, y: 1 }, { x: 0, y: -1 }
+    ]
+    let offsetX = 0
+    let offsetY = 0
+    for (let index = 0; index < directions.length; index++) {
+      const direction = directions[index]
+      if (BoardEngine.cellAt(boardValue, point.x + direction.x,
+          point.y + direction.y) === BoardEngine.UNCLAIMED) {
+        offsetX += direction.x * 0.5
+        offsetY += direction.y * 0.5
+      }
+    }
+    return { x: point.x + offsetX, y: point.y + offsetY }
+  }
+  function displayedPlayer(boardValue) {
+    const position = renderedPlayer(boardValue)
+    if (!boardValue || !position || boardValue.mode !== "boundary")
+      return position
+    const roundedX = Math.round(position.x)
+    const roundedY = Math.round(position.y)
+    const fractionX = position.x - Math.floor(position.x)
+    const fractionY = position.y - Math.floor(position.y)
+    if (fractionX > 0.0001 && fractionY < 0.0001) {
+      const left = boundaryContourAnchor(boardValue,
+        { x: Math.floor(position.x), y: roundedY })
+      const right = boundaryContourAnchor(boardValue,
+        { x: Math.ceil(position.x), y: roundedY })
+      return {
+        x: left.x + (right.x - left.x) * fractionX,
+        y: left.y + (right.y - left.y) * fractionX
+      }
+    }
+    if (fractionY > 0.0001 && fractionX < 0.0001) {
+      const top = boundaryContourAnchor(boardValue,
+        { x: roundedX, y: Math.floor(position.y) })
+      const bottom = boundaryContourAnchor(boardValue,
+        { x: roundedX, y: Math.ceil(position.y) })
+      return {
+        x: top.x + (bottom.x - top.x) * fractionY,
+        y: top.y + (bottom.y - top.y) * fractionY
+      }
+    }
+    return boundaryContourAnchor(boardValue, { x: roundedX, y: roundedY })
+  }
   function partialTrail(boardValue) {
     if (!boardValue || !boardValue.motion || boardValue.motion.kind !== "draw")
       return null
@@ -577,13 +625,13 @@ Item {
       x: {
         const revision = root._frameRevision
         if (!root.board) return 0
-        const position = root.renderedPlayer(root.board)
+        const position = root.displayedPlayer(root.board)
         return (position.x + 0.5) * playerPlayfieldClip.width / root.board.width - width / 2
       }
       y: {
         const revision = root._frameRevision
         if (!root.board) return 0
-        const position = root.renderedPlayer(root.board)
+        const position = root.displayedPlayer(root.board)
         return (position.y + 0.5) * playerPlayfieldClip.height / root.board.height - height / 2
       }
 

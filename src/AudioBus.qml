@@ -6,7 +6,7 @@ QtObject {
 
   property var controller: null
   property double _lastMovementCueMilliseconds: -1000
-  readonly property int movementCueMinimumInterval: 32
+  readonly property int movementCueMinimumInterval: 160
 
   property ManagedEffect titleLoop: ManagedEffect {
     cueName: "title-loop"
@@ -23,7 +23,7 @@ QtObject {
   property ManagedEffect moveCue: ManagedEffect {
     cueName: "move"
     source: Qt.resolvedUrl("../assets/audio/move.wav")
-    volume: 0.24
+    volume: 0.06
   }
   property ManagedEffect retractCue: ManagedEffect {
     cueName: "retract"
