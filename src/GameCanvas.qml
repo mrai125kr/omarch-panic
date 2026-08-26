@@ -80,27 +80,31 @@ Item {
     return BoardEngine.playerPosition(boardValue)
   }
   function boundaryContourAnchor(boardValue, point) {
-    if (!boardValue || !point) return point
-    const directions = [
-      { x: 1, y: 0 }, { x: -1, y: 0 },
-      { x: 0, y: 1 }, { x: 0, y: -1 }
-    ]
-    let offsetX = 0
-    let offsetY = 0
-    for (let index = 0; index < directions.length; index++) {
-      const direction = directions[index]
-      if (BoardEngine.cellAt(boardValue, point.x + direction.x,
-          point.y + direction.y) === BoardEngine.UNCLAIMED) {
-        offsetX += direction.x * 0.5
-        offsetY += direction.y * 0.5
-      }
-    }
-    return { x: point.x + offsetX, y: point.y + offsetY }
+    return boardValue && point
+      ? BoardEngine.boundaryContourAnchor(boardValue, point) : point
   }
   function displayedPlayer(boardValue) {
     const position = renderedPlayer(boardValue)
     if (!boardValue || !position || boardValue.mode !== "boundary")
       return position
+    const boundaryMotion = boardValue.motion && boardValue.motion.kind === "boundary"
+      ? boardValue.motion : boardValue.lastBoundaryMotion
+    if (boundaryMotion) {
+      const from = boundaryMotion.from
+      const to = boundaryMotion.to
+      const deltaX = to.x - from.x
+      const deltaY = to.y - from.y
+      const lengthSquared = deltaX * deltaX + deltaY * deltaY
+      const progress = lengthSquared > 0
+        ? Math.max(0, Math.min(1, ((position.x - from.x) * deltaX +
+          (position.y - from.y) * deltaY) / lengthSquared)) : 0
+      const fromAnchor = boundaryContourAnchor(boardValue, from)
+      const toAnchor = boundaryContourAnchor(boardValue, to)
+      return {
+        x: fromAnchor.x + (toAnchor.x - fromAnchor.x) * progress,
+        y: fromAnchor.y + (toAnchor.y - fromAnchor.y) * progress
+      }
+    }
     const roundedX = Math.round(position.x)
     const roundedY = Math.round(position.y)
     const fractionX = position.x - Math.floor(position.x)

@@ -300,6 +300,68 @@ TestCase {
     verify(BoardEngine.stepPlayer(board, 0, 1).moved)
   }
 
+  function filledBoard(width, height) {
+    const board = BoardEngine.createBoard(width, height, 0, Math.floor(height / 2))
+    for (let y = 1; y < height - 1; y++)
+      for (let x = 1; x < width - 1; x++)
+        BoardEngine.setCellForTest(board, x, y, BoardEngine.CLAIMED)
+    return board
+  }
+
+  function test_boundary_move_follows_straight_contour_across_hidden_corner_cell() {
+    const board = filledBoard(6, 6)
+    BoardEngine.setCellForTest(board, 2, 1, BoardEngine.UNCLAIMED)
+    BoardEngine.setCellForTest(board, 3, 2, BoardEngine.UNCLAIMED)
+    BoardEngine.setCellForTest(board, 3, 3, BoardEngine.UNCLAIMED)
+    board.player = { x: 3, y: 1 }
+
+    const result = BoardEngine.stepPlayer(board, 0, 1, false)
+
+    verify(result.moved)
+    compare(board.player.x, 2)
+    compare(board.player.y, 3)
+  }
+
+  function test_reverse_boundary_move_skips_the_same_hidden_corner_cell() {
+    const board = filledBoard(6, 6)
+    BoardEngine.setCellForTest(board, 2, 1, BoardEngine.UNCLAIMED)
+    BoardEngine.setCellForTest(board, 3, 2, BoardEngine.UNCLAIMED)
+    BoardEngine.setCellForTest(board, 3, 3, BoardEngine.UNCLAIMED)
+    board.player = { x: 2, y: 3 }
+
+    const result = BoardEngine.stepPlayer(board, 0, -1, false)
+
+    verify(result.moved)
+    compare(board.player.x, 3)
+    compare(board.player.y, 1)
+  }
+
+  function test_boundary_move_rejects_cell_with_opposite_unclaimed_sides() {
+    const board = filledBoard(7, 5)
+    BoardEngine.setCellForTest(board, 1, 2, BoardEngine.UNCLAIMED)
+    BoardEngine.setCellForTest(board, 3, 1, BoardEngine.UNCLAIMED)
+    BoardEngine.setCellForTest(board, 3, 3, BoardEngine.UNCLAIMED)
+    board.player = { x: 2, y: 2 }
+
+    const result = BoardEngine.stepPlayer(board, 1, 0, false)
+
+    verify(!result.moved)
+    compare(board.player.x, 2)
+    compare(board.player.y, 2)
+  }
+
+  function test_boundary_move_rejects_outer_cell_detached_from_unclaimed_contour() {
+    const board = BoardEngine.createBoard(7, 6, 0, 3)
+    BoardEngine.setCellForTest(board, 2, 1, BoardEngine.CLAIMED)
+    board.player = { x: 1, y: 0 }
+
+    const result = BoardEngine.stepPlayer(board, 1, 0, false)
+
+    verify(!result.moved)
+    compare(board.player.x, 1)
+    compare(board.player.y, 0)
+  }
+
   function addVerticalTrail(board, x) {
     board.trail = []
     for (let y = 1; y < board.height - 1; y++) {

@@ -21,7 +21,7 @@ function createBoard(width, height, startX, startY) {
     width: width, height: height, cells: cells,
     player: { x: startX, y: startY },
     origin: { x: startX, y: startY },
-    mode: "boundary", trail: [], motion: null,
+    mode: "boundary", trail: [], motion: null, lastBoundaryMotion: null,
     lastDirection: { x: 0, y: 0 }, claimedInterior: 0,
     directionSeed: 1, boundaryPaths: []
   }
@@ -50,6 +50,138 @@ function playerPosition(board) {
     x: board.motion.from.x + (board.motion.to.x - board.motion.from.x) * t,
     y: board.motion.from.y + (board.motion.to.y - board.motion.from.y) * t
   }
+}
+
+function unclaimedNeighborDirections(board, x, y) {
+  var directions = [
+    { x: 1, y: 0 }, { x: -1, y: 0 },
+    { x: 0, y: 1 }, { x: 0, y: -1 }
+  ]
+  var unclaimed = []
+  for (var index = 0; index < directions.length; index++) {
+    var direction = directions[index]
+    if (cellAt(board, x + direction.x, y + direction.y) === UNCLAIMED)
+      unclaimed.push(direction)
+  }
+  return unclaimed
+}
+
+function outerDiagonalUnclaimedDirections(board, x, y) {
+  var candidates = []
+  if (y === 0 || y === board.height - 1) {
+    var inwardY = y === 0 ? 1 : -1
+    candidates.push({ x: -1, y: inwardY }, { x: 1, y: inwardY })
+  }
+  if (x === 0 || x === board.width - 1) {
+    var inwardX = x === 0 ? 1 : -1
+    candidates.push({ x: inwardX, y: -1 }, { x: inwardX, y: 1 })
+  }
+  var unclaimed = []
+  var seen = {}
+  for (var index = 0; index < candidates.length; index++) {
+    var direction = candidates[index]
+    var key = direction.x + "," + direction.y
+    if (!seen[key] && cellAt(board, x + direction.x, y + direction.y) === UNCLAIMED) {
+      seen[key] = true
+      unclaimed.push(direction)
+    }
+  }
+  return unclaimed
+}
+
+function boundaryContourAnchor(board, point) {
+  var directions = unclaimedNeighborDirections(board, point.x, point.y)
+  var offsetX = 0
+  var offsetY = 0
+  for (var index = 0; index < directions.length; index++) {
+    offsetX += directions[index].x * 0.5
+    offsetY += directions[index].y * 0.5
+  }
+  if (directions.length === 0) {
+    var diagonals = outerDiagonalUnclaimedDirections(board, point.x, point.y)
+    if (diagonals.length === 1) {
+      offsetX = diagonals[0].x * 0.5
+      offsetY = diagonals[0].y * 0.5
+    }
+  }
+  return { x: point.x + offsetX, y: point.y + offsetY }
+}
+
+function isNavigableBoundaryCell(board, x, y) {
+  if (cellAt(board, x, y) !== CLAIMED) return false
+  var directions = unclaimedNeighborDirections(board, x, y)
+  if (directions.length === 1) return true
+  if (directions.length === 2) {
+    return directions[0].x + directions[1].x !== 0 ||
+      directions[0].y + directions[1].y !== 0
+  }
+  if (directions.length !== 0) return false
+  return outerDiagonalUnclaimedDirections(board, x, y).length === 1
+}
+
+function samePoint(first, second) {
+  return Math.abs(first.x - second.x) < 0.0001 &&
+    Math.abs(first.y - second.y) < 0.0001
+}
+
+function boundaryTravelTarget(board, dx, dy) {
+  var current = { x: board.player.x, y: board.player.y }
+  var currentAnchor = boundaryContourAnchor(board, current)
+  var directions = [
+    { x: 1, y: 0 }, { x: -1, y: 0 },
+    { x: 0, y: 1 }, { x: 0, y: -1 }
+  ]
+  var diagonals = [
+    { x: 1, y: 1 }, { x: 1, y: -1 },
+    { x: -1, y: 1 }, { x: -1, y: -1 }
+  ]
+  var best = null
+  var bestDistance = Infinity
+  function consider(point) {
+    if (point.x === current.x && point.y === current.y) return
+    if (!isNavigableBoundaryCell(board, point.x, point.y)) return
+    var anchor = boundaryContourAnchor(board, point)
+    var deltaX = anchor.x - currentAnchor.x
+    var deltaY = anchor.y - currentAnchor.y
+    var forward = deltaX * dx + deltaY * dy
+    var sideways = deltaX * dy - deltaY * dx
+    if (forward <= 0.0001 || Math.abs(sideways) >= 0.0001) return
+    var canonical = { x: point.x, y: point.y }
+    var canonicalProgress = point.x * dx + point.y * dy
+    for (var peerIndex = 0; peerIndex < diagonals.length; peerIndex++) {
+      var peerDirection = diagonals[peerIndex]
+      var peer = { x: point.x + peerDirection.x, y: point.y + peerDirection.y }
+      if (!isNavigableBoundaryCell(board, peer.x, peer.y) ||
+          !samePoint(boundaryContourAnchor(board, peer), anchor)) continue
+      var peerProgress = peer.x * dx + peer.y * dy
+      if (peerProgress > canonicalProgress) {
+        canonical = peer
+        canonicalProgress = peerProgress
+      }
+    }
+    if (forward < bestDistance) {
+      best = canonical
+      bestDistance = forward
+    }
+  }
+  for (var index = 0; index < directions.length; index++) {
+    var direction = directions[index]
+    consider({ x: current.x + direction.x, y: current.y + direction.y })
+  }
+  if (best) return best
+
+  for (var diagonalIndex = 0; diagonalIndex < diagonals.length; diagonalIndex++) {
+    var diagonal = diagonals[diagonalIndex]
+    var bridge = { x: current.x + diagonal.x, y: current.y + diagonal.y }
+    if (!isNavigableBoundaryCell(board, bridge.x, bridge.y) ||
+        !samePoint(boundaryContourAnchor(board, bridge), currentAnchor)) continue
+    for (var bridgeDirectionIndex = 0;
+        bridgeDirectionIndex < directions.length; bridgeDirectionIndex++) {
+      var bridgeDirection = directions[bridgeDirectionIndex]
+      consider({ x: bridge.x + bridgeDirection.x, y: bridge.y + bridgeDirection.y })
+    }
+  }
+  return best
 }
 
 function pressSpace(board) {
@@ -129,18 +261,22 @@ function startForwardMotion(board, dx, dy, drawIntent) {
 
   var targetCell = cellAt(board, targetX, targetY)
   if (board.mode === "boundary") {
-    if (targetCell === CLAIMED) {
-      if (!isBoundaryCell(board, targetX, targetY)) return "claimed-interior"
+    var boundaryTarget = boundaryTravelTarget(board, dx, dy)
+    if (boundaryTarget) {
       board.motion = {
         kind: "boundary", from: { x: board.player.x, y: board.player.y },
-        to: { x: targetX, y: targetY }, t: 0
+        to: { x: boundaryTarget.x, y: boundaryTarget.y }, t: 0
       }
       return ""
     }
+    if (targetCell === CLAIMED)
+      return isBoundaryCell(board, targetX, targetY)
+        ? "ambiguous-boundary" : "claimed-interior"
     if (targetCell !== UNCLAIMED) return "self-cross"
     if (!drawIntent) return "unclaimed"
     board.origin = { x: board.player.x, y: board.player.y }
     board.lastDirection = { x: 0, y: 0 }
+    board.lastBoundaryMotion = null
     board.mode = "drawing"
     board.motion = {
       kind: "draw", from: { x: board.player.x, y: board.player.y },
@@ -170,6 +306,10 @@ function commitForwardMotion(board) {
   board.player = { x: motion.to.x, y: motion.to.y }
   board.motion = null
   if (motion.kind === "boundary") {
+    board.lastBoundaryMotion = {
+      from: { x: motion.from.x, y: motion.from.y },
+      to: { x: motion.to.x, y: motion.to.y }
+    }
     return movementResult(true, false, "boundary")
   }
   var dx = motion.to.x - motion.from.x
@@ -326,6 +466,7 @@ function resolveClosure(board, boss, minorEnemies) {
   board.trail = []
   board.mode = "boundary"
   board.motion = null
+  board.lastBoundaryMotion = null
   board.lastDirection = { x: 0, y: 0 }
   board.claimedInterior = Math.round(claimedRatio(board) * (board.width - 2) * (board.height - 2))
   if (claimed > 0) board.boundaryPaths = rebuildBoundaryPath(board)

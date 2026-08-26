@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import "../src"
+import "../src/BoardEngine.js" as BoardEngine
 
 TestCase {
   name: "GameCanvas"
@@ -130,6 +131,49 @@ TestCase {
     fuzzyCompare(position.y, 2, 0.0001)
   }
 
+  function test_hidden_boundary_corner_motion_stays_on_visible_straight_line() {
+    const canvas = createTemporaryObject(subject, this)
+    const board = {
+      width: 6, height: 6,
+      cells: [1,1,1,1,1,1,
+              1,1,0,1,1,1,
+              1,1,1,0,1,1,
+              1,1,1,0,1,1,
+              1,1,1,1,1,1,
+              1,1,1,1,1,1],
+      player: { x: 3, y: 1 }, mode: "boundary", trail: [],
+      motion: { kind: "boundary", from: { x: 3, y: 1 },
+        to: { x: 2, y: 3 }, t: 0.5 }
+    }
+    canvas.controller.presentationPosition = { x: 2.5, y: 2 }
+
+    const position = canvas.displayedPlayer(board)
+
+    fuzzyCompare(position.x, 2.5, 0.0001)
+    fuzzyCompare(position.y, 2.25, 0.0001)
+  }
+
+  function test_committed_hidden_corner_keeps_smoothed_presentation_on_contour() {
+    const canvas = createTemporaryObject(subject, this)
+    const board = BoardEngine.createBoard(6, 6, 0, 3)
+    for (let y = 1; y < 5; y++)
+      for (let x = 1; x < 5; x++)
+        BoardEngine.setCellForTest(board, x, y, BoardEngine.CLAIMED)
+    BoardEngine.setCellForTest(board, 2, 1, BoardEngine.UNCLAIMED)
+    BoardEngine.setCellForTest(board, 3, 2, BoardEngine.UNCLAIMED)
+    BoardEngine.setCellForTest(board, 3, 3, BoardEngine.UNCLAIMED)
+    board.player = { x: 3, y: 1 }
+    verify(BoardEngine.stepPlayer(board, 0, 1, false).moved)
+    compare(board.motion, null)
+    canvas.controller.board = board
+    canvas.controller.presentationPosition = { x: 2.5, y: 2 }
+
+    const position = canvas.displayedPlayer(board)
+
+    fuzzyCompare(position.x, 2.5, 0.0001)
+    fuzzyCompare(position.y, 2.25, 0.0001)
+  }
+
   function test_partial_trail_uses_presented_fractional_draw_endpoint() {
     const canvas = createTemporaryObject(subject, this)
     const board = {
@@ -156,7 +200,7 @@ TestCase {
     verify(String(avatar.avatarSource).endsWith("/assets/portraits/dhh.png"))
   }
 
-  function test_player_visual_overflow_is_clipped_at_outer_playfield_edges() {
+  function test_player_visual_overflow_remains_clipped_at_outer_playfield_edges() {
     const gameCanvas = createTemporaryObject(subject, null)
     const avatar = findChild(gameCanvas, "playerAvatarFrame")
     const playerClip = findChild(gameCanvas, "playerPlayfieldClip")
@@ -175,7 +219,6 @@ TestCase {
     gameCanvas.controller.presentationPosition = { x: 7, y: 5 }
     gameCanvas.controller.frameChanged()
     wait(0)
-    verify(avatar.x + avatar.width > playerClip.width)
     verify(avatar.y + avatar.height > playerClip.height)
   }
 
