@@ -266,7 +266,7 @@ QtObject {
       if (direction || board.motion) {
         const dx = direction ? direction.x : 0
         const dy = direction ? direction.y : 0
-        const result = BoardEngine.advancePlayer(board, dx, dy, normalDistance)
+        const result = BoardEngine.advancePlayer(board, dx, dy, normalDistance, spaceHeld)
         if (result.moved) {
           movedThisStep = true
           _hideControlHintForMovement()
@@ -283,7 +283,6 @@ QtObject {
             frameChanged()
             return
           }
-          if (spaceHeld) BoardEngine.pressSpace(board)
         }
       }
     }

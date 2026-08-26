@@ -193,29 +193,43 @@ TestCase {
     verify(game._isRoundClear(0.80))
   }
 
-  function test_held_space_rearms_after_non_clearing_closure() {
+  function test_held_space_continues_through_closure_boundary_travel_and_second_cut() {
     const game = makeGame()
+    const spaceSpy = Qt.createQmlObject(
+      'import QtTest; SignalSpy { signalName: "spaceHeldChanged" }', this)
+    spaceSpy.target = game
     game.startCampaign(); game.beginPlayForTest()
     game.primaryEnemies = []
     game.sparks = []
     game.pressKey(Qt.Key_Space)
+    compare(spaceSpy.count, 1)
     game.pressKey(Qt.Key_Right)
-    advanceFrames(game, 50)
+    advanceFrames(game, 40)
     game.releaseKey(Qt.Key_Right)
     game.pressKey(Qt.Key_Up)
     advanceFrames(game, 1200)
 
     compare(game.state, "playing")
     verify(game.spaceHeld)
-    compare(game.board.mode, "drawing")
+    compare(spaceSpy.count, 1)
+    compare(game.board.mode, "boundary")
     compare(game.board.trail.length, 0)
-    compare(game.board.origin.x, game.board.player.x)
-    compare(game.board.origin.y, game.board.player.y)
     compare(game.board.player.y, 0)
 
-    game.releaseKey(Qt.Key_Space)
-    verify(!game.spaceHeld)
+    game.releaseKey(Qt.Key_Up)
+    const closureX = game.board.player.x
+    game.pressKey(Qt.Key_Right)
+    advanceFrames(game, 40)
+    game.releaseKey(Qt.Key_Right)
+    verify(game.board.player.x > closureX)
     compare(game.board.mode, "boundary")
+
+    game.pressKey(Qt.Key_Down)
+    advanceFrames(game, 40)
+    verify(game.spaceHeld)
+    compare(spaceSpy.count, 1)
+    compare(game.board.mode, "drawing")
+    verify(game.board.trail.length > 0)
   }
 
   function test_control_hint_lifecycle() {
@@ -245,7 +259,7 @@ TestCase {
     game.startCampaign(); game.beginPlayForTest()
     game.sparks = []
     game.pressKey(Qt.Key_Space)
-    BoardEngine.stepPlayer(game.board, 1, 0)
+    BoardEngine.stepPlayer(game.board, 1, 0, true)
     game.primaryEnemies = [BoardEngine.createPrimaryEnemy(1, game.board.player.y, 1, 0, 0)]
 
     game.advance(17)

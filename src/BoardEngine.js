@@ -55,22 +55,14 @@ function playerPosition(board) {
 function pressSpace(board) {
   if (board.mode === "retracting") {
     board.mode = "drawing"
-  } else if (board.mode === "boundary") {
-    board.mode = "drawing"
-    if (!board.motion || board.motion.kind !== "boundary") {
-      board.origin = { x: board.player.x, y: board.player.y }
-      board.lastDirection = { x: 0, y: 0 }
-    }
   }
   return board.mode
 }
 
 function releaseSpace(board) {
   if (board.mode === "drawing") {
-    if (board.motion && board.motion.kind === "boundary")
-      board.mode = "boundary"
-    else
-      board.mode = board.trail.length > 0 || board.motion ? "retracting" : "boundary"
+    var hasDrawMotion = board.motion && board.motion.kind === "draw"
+    board.mode = board.trail.length > 0 || hasDrawMotion ? "retracting" : "boundary"
   }
   return board.mode
 }
@@ -126,7 +118,7 @@ function advanceRetraction(board, normalDistance) {
   return { moved: moved, returned: returned }
 }
 
-function startForwardMotion(board, dx, dy) {
+function startForwardMotion(board, dx, dy, drawIntent) {
   if (Math.abs(dx) + Math.abs(dy) !== 1)
     return "invalid-direction"
 
@@ -137,10 +129,21 @@ function startForwardMotion(board, dx, dy) {
 
   var targetCell = cellAt(board, targetX, targetY)
   if (board.mode === "boundary") {
-    if (targetCell !== CLAIMED || !isBoundaryCell(board, targetX, targetY))
-      return targetCell === CLAIMED ? "claimed-interior" : "unclaimed"
+    if (targetCell === CLAIMED) {
+      if (!isBoundaryCell(board, targetX, targetY)) return "claimed-interior"
+      board.motion = {
+        kind: "boundary", from: { x: board.player.x, y: board.player.y },
+        to: { x: targetX, y: targetY }, t: 0
+      }
+      return ""
+    }
+    if (targetCell !== UNCLAIMED) return "self-cross"
+    if (!drawIntent) return "unclaimed"
+    board.origin = { x: board.player.x, y: board.player.y }
+    board.lastDirection = { x: 0, y: 0 }
+    board.mode = "drawing"
     board.motion = {
-      kind: "boundary", from: { x: board.player.x, y: board.player.y },
+      kind: "draw", from: { x: board.player.x, y: board.player.y },
       to: { x: targetX, y: targetY }, t: 0
     }
     return ""
@@ -167,23 +170,21 @@ function commitForwardMotion(board) {
   board.player = { x: motion.to.x, y: motion.to.y }
   board.motion = null
   if (motion.kind === "boundary") {
-    if (board.mode === "drawing") {
-      board.origin = { x: board.player.x, y: board.player.y }
-      board.lastDirection = { x: 0, y: 0 }
-    }
     return movementResult(true, false, "boundary")
   }
   var dx = motion.to.x - motion.from.x
   var dy = motion.to.y - motion.from.y
   board.lastDirection = { x: dx, y: dy }
-  if (cellAt(board, motion.to.x, motion.to.y) === CLAIMED)
+  if (cellAt(board, motion.to.x, motion.to.y) === CLAIMED) {
+    board.mode = "boundary"
     return movementResult(true, true, "closed")
+  }
   board.trail.push({ x: motion.to.x, y: motion.to.y })
   setCell(board, motion.to.x, motion.to.y, TRAIL)
   return movementResult(true, false, "drawing")
 }
 
-function advancePlayer(board, dx, dy, normalDistance) {
+function advancePlayer(board, dx, dy, normalDistance, drawIntent) {
   if (board.mode === "retracting") {
     var retraction = advanceRetraction(board, normalDistance)
     return movementResult(retraction.moved, false, retraction.returned ? "returned" : "retracting")
@@ -202,7 +203,7 @@ function advancePlayer(board, dx, dy, normalDistance) {
       continue
     }
     if (!board.motion) {
-      var blockedReason = startForwardMotion(board, dx, dy)
+      var blockedReason = startForwardMotion(board, dx, dy, drawIntent)
       if (blockedReason) return movementResult(moved, false, blockedReason)
     }
     var amount = Math.min(remaining, 1 - board.motion.t)
@@ -217,8 +218,8 @@ function advancePlayer(board, dx, dy, normalDistance) {
   return movementResult(moved, false, lastReason || (moved ? "moving" : ""))
 }
 
-function stepPlayer(board, dx, dy) {
-  return advancePlayer(board, dx, dy, 1)
+function stepPlayer(board, dx, dy, drawIntent) {
+  return advancePlayer(board, dx, dy, 1, drawIntent)
 }
 
 function claimedRatio(board) {
