@@ -22,6 +22,12 @@ TestCase {
     }
   }
 
+  function clearHazards(game) {
+    game.stage.boss = null
+    game.stage.minors = []
+    game.stage.projectiles = []
+  }
+
   function test_campaign_starts_with_three_lives() {
     const game = makeGame()
     game.startCampaign()
@@ -31,6 +37,11 @@ TestCase {
     compare(game.secondsRemaining, 180)
     compare(game.playerSpeed, 30)
     compare(game.roundClearTarget, 0.80)
+    verify(game.stage !== null)
+    verify(game.boss === game.stage.boss)
+    verify(game.minorEnemies === game.stage.minors)
+    verify(game.projectiles === game.stage.projectiles)
+    compare(game.fieldItem, null)
   }
 
   function test_round_intro_transitions_after_one_point_five_seconds() {
@@ -96,8 +107,7 @@ TestCase {
   function test_timer_runs_while_drawing_and_retracting() {
     const game = makeGame()
     game.startCampaign(); game.beginPlayForTest()
-    game.primaryEnemies = []
-    game.sparks = []
+    clearHazards(game)
     game.pressKey(Qt.Key_Space)
     advanceFrames(game, 1100)
     verify(game.secondsRemaining < 180)
@@ -113,8 +123,7 @@ TestCase {
       'import QtTest; SignalSpy { signalName: "soundRequested" }', this)
     warningSpy.target = game
     game.startRound(9); game.beginPlayForTest()
-    game.primaryEnemies = []
-    game.sparks = []
+    clearHazards(game)
     game.advance(160050)
     verify(game.hudWarning)
     verify(game.secondsRemaining <= 20)
@@ -146,8 +155,7 @@ TestCase {
   function test_delayed_scheduled_tick_consumes_full_delta_once_with_physics_cap() {
     const game = makeGame()
     game.startCampaign(); game.beginPlayForTest()
-    game.primaryEnemies = []
-    game.sparks = []
+    clearHazards(game)
     const fakeClock = Qt.createQmlObject(`
       import QtQuick
       QtObject {
@@ -179,8 +187,7 @@ TestCase {
   function test_pressure_never_exceeds_engine_cap() {
     const game = makeGame()
     game.startRound(9); game.beginPlayForTest()
-    game.primaryEnemies = []
-    game.sparks = []
+    clearHazards(game)
     game.advance(179000)
     verify(game.speedMultiplier <= 1.35)
     verify(game.speedMultiplier > 1.3)
@@ -199,8 +206,7 @@ TestCase {
       'import QtTest; SignalSpy { signalName: "spaceHeldChanged" }', this)
     spaceSpy.target = game
     game.startCampaign(); game.beginPlayForTest()
-    game.primaryEnemies = []
-    game.sparks = []
+    clearHazards(game)
     game.pressKey(Qt.Key_Space)
     compare(spaceSpy.count, 1)
     game.pressKey(Qt.Key_Right)
@@ -257,10 +263,13 @@ TestCase {
   function test_enemy_touching_active_trail_loses_exactly_one_life() {
     const game = makeGame()
     game.startCampaign(); game.beginPlayForTest()
-    game.sparks = []
     game.pressKey(Qt.Key_Space)
     BoardEngine.stepPlayer(game.board, 1, 0, true)
-    game.primaryEnemies = [BoardEngine.createPrimaryEnemy(1, game.board.player.y, 1, 0, 0)]
+    game.stage.minors = []
+    game.stage.projectiles = []
+    game.stage.boss.x = 1
+    game.stage.boss.y = game.board.player.y
+    game.stage.boss.speed = 0
 
     game.advance(17)
     compare(game.state, "life-lost")
@@ -269,12 +278,14 @@ TestCase {
     compare(game.lives, 2)
   }
 
-  function test_primary_touching_player_loses_exactly_one_life() {
+  function test_boss_touching_player_loses_exactly_one_life() {
     const game = makeGame()
     game.startCampaign(); game.beginPlayForTest()
-    game.sparks = []
-    game.primaryEnemies = [BoardEngine.createPrimaryEnemy(game.board.player.x,
-      game.board.player.y, 1, 0, 0)]
+    game.stage.minors = []
+    game.stage.projectiles = []
+    game.stage.boss.x = game.board.player.x
+    game.stage.boss.y = game.board.player.y
+    game.stage.boss.speed = 0
     game.advance(17)
     compare(game.state, "life-lost")
     compare(game.lives, 2)
@@ -282,16 +293,93 @@ TestCase {
     compare(game.lives, 2)
   }
 
-  function test_spark_touching_player_loses_exactly_one_life() {
+  function test_projectile_touching_player_loses_exactly_one_life() {
     const game = makeGame()
     game.startCampaign(); game.beginPlayForTest()
-    game.primaryEnemies = []
-    game.board.boundaryPaths = [[{ x: game.board.player.x, y: game.board.player.y }]]
-    game.sparks = [BoardEngine.createSpark(0, 1, 0)]
+    game.stage.boss = null
+    game.stage.minors = []
+    game.stage.projectiles = [{ kind: "projectile", x: game.board.player.x,
+      y: game.board.player.y, vx: 1, vy: 0, speed: 0, ttlMs: 1000, turnRate: 0 }]
     game.advance(17)
     compare(game.state, "life-lost")
     compare(game.lives, 2)
     game.advance(100)
     compare(game.lives, 2)
+  }
+
+  function test_time_item_adds_ten_seconds_with_190_second_cap() {
+    const game = makeGame()
+    game.startCampaign(); game.beginPlayForTest(); clearHazards(game)
+    game.advance(20000)
+    fuzzyCompare(game.secondsRemaining, 160, 0.001)
+    game._applyItemEffect("time")
+    fuzzyCompare(game.secondsRemaining, 170, 0.001)
+    game._applyItemEffect("time")
+    game._applyItemEffect("time")
+    fuzzyCompare(game.secondsRemaining, 190, 0.001)
+    advanceFrames(game, 1000)
+    fuzzyCompare(game.secondsRemaining, 189, 0.05)
+  }
+
+  function test_enemy_freeze_stops_boss_until_effect_expires() {
+    const game = makeGame()
+    game.startCampaign(); game.beginPlayForTest()
+    game.stage.minors = []; game.stage.projectiles = []
+    game.stage.boss.x = 60; game.stage.boss.y = 34
+    game.stage.boss.vx = 1; game.stage.boss.vy = 0; game.stage.boss.redirectMs = 100000
+    game.stage.effects.enemyFreezeMs = 50
+    const frozenX = game.stage.boss.x
+    advanceFrames(game, 34)
+    fuzzyCompare(game.stage.boss.x, frozenX, 0.001)
+    advanceFrames(game, 40)
+    verify(game.stage.boss.x > frozenX)
+  }
+
+  function test_enemy_slow_scales_enemy_motion_only() {
+    const normal = makeGame(); normal.startCampaign(); normal.beginPlayForTest()
+    const slowed = makeGame(); slowed.startCampaign(); slowed.beginPlayForTest()
+    const games = [normal, slowed]
+    for (let index = 0; index < games.length; index++) {
+      const game = games[index]
+      game.stage.minors = []; game.stage.projectiles = []
+      game.stage.boss.x = 60; game.stage.boss.y = 34
+      game.stage.boss.vx = 1; game.stage.boss.vy = 0; game.stage.boss.redirectMs = 100000
+      game.pressKey(Qt.Key_Up)
+    }
+    slowed.stage.effects.enemySlowMs = 1000
+    advanceFrames(normal, 34); advanceFrames(slowed, 34)
+    const normalEnemyDistance = normal.stage.boss.x - 60
+    const slowEnemyDistance = slowed.stage.boss.x - 60
+    fuzzyCompare(slowEnemyDistance / normalEnemyDistance, 0.60, 0.02)
+    fuzzyCompare(BoardEngine.playerPosition(slowed.board).y,
+      BoardEngine.playerPosition(normal.board).y, 0.001)
+  }
+
+  function test_player_speed_scales_forward_motion_and_retraction() {
+    const normal = makeGame(); normal.startCampaign(); normal.beginPlayForTest(); clearHazards(normal)
+    const boosted = makeGame(); boosted.startCampaign(); boosted.beginPlayForTest(); clearHazards(boosted)
+    normal.pressKey(Qt.Key_Up); boosted.pressKey(Qt.Key_Up)
+    boosted.stage.effects.playerSpeedMs = 1000
+    normal.advance(17); boosted.advance(17)
+    const normalForward = 34 - BoardEngine.playerPosition(normal.board).y
+    const boostedForward = 34 - BoardEngine.playerPosition(boosted.board).y
+    fuzzyCompare(boostedForward / normalForward, 1.25, 0.02)
+    boosted.stage.effects.playerSlowMs = 1000
+    fuzzyCompare(boosted._playerEffectMultiplier(), 0.875, 0.001)
+
+    normal.startCampaign(); normal.beginPlayForTest(); clearHazards(normal)
+    boosted.startCampaign(); boosted.beginPlayForTest(); clearHazards(boosted)
+    const games = [normal, boosted]
+    for (let index = 0; index < games.length; index++) {
+      const game = games[index]
+      game.releaseKey(Qt.Key_Up)
+      game.pressKey(Qt.Key_Space)
+      BoardEngine.advancePlayer(game.board, 1, 0, 1, true)
+      game.releaseKey(Qt.Key_Space)
+    }
+    boosted.stage.effects.playerSpeedMs = 1000
+    normal.advance(17); boosted.advance(17)
+    verify(boosted.board.motion.t > normal.board.motion.t)
+    fuzzyCompare(boosted.board.motion.t / normal.board.motion.t, 1.25, 0.02)
   }
 }

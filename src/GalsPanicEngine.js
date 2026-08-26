@@ -74,11 +74,239 @@ function createStage(board, round) {
     itemElapsedMs: 0,
     itemSequence: 0,
     attackSequence: 0,
+    telegraphTarget: null,
     minorCap: round.minorEnemies + 2,
+    minorSpeed: round.minorSpeed,
     profile: round.bossProfile,
     attackIntervalMs: round.attackIntervalMs,
     itemIntervalMs: round.itemIntervalMs
   }
+}
+
+function normalize(x, y) {
+  var length = Math.sqrt(x * x + y * y)
+  return length > 0 ? { x: x / length, y: y / length } : { x: -1, y: 0 }
+}
+
+function rotated(direction, radians) {
+  var cosine = Math.cos(radians)
+  var sine = Math.sin(radians)
+  return {
+    x: direction.x * cosine - direction.y * sine,
+    y: direction.x * sine + direction.y * cosine
+  }
+}
+
+function projectile(kind, boss, direction, speed, ttlMs, turnRate, radius) {
+  return {
+    kind: kind,
+    x: boss.x,
+    y: boss.y,
+    vx: direction.x,
+    vy: direction.y,
+    speed: speed,
+    ttlMs: ttlMs,
+    turnRate: turnRate || 0,
+    radius: radius || 0
+  }
+}
+
+function aimFrom(boss, target) {
+  return normalize(target.x - boss.x, target.y - boss.y)
+}
+
+function emitAimed(stage, target, speed, ttlMs, turnRate) {
+  stage.projectiles.push(projectile("projectile", stage.boss,
+    aimFrom(stage.boss, target), speed, ttlMs, turnRate || 0, 0))
+  return 1
+}
+
+function emitSpread(stage, target) {
+  var aim = aimFrom(stage.boss, target)
+  var angle = 12 * Math.PI / 180
+  stage.projectiles.push(projectile("projectile", stage.boss, rotated(aim, -angle), 8.5, 6000, 0, 0))
+  stage.projectiles.push(projectile("projectile", stage.boss, rotated(aim, angle), 8.5, 6000, 0, 0))
+  return 2
+}
+
+function emitDirections(stage, directions, speed, ttlMs) {
+  for (var index = 0; index < directions.length; index++)
+    stage.projectiles.push(projectile("projectile", stage.boss, directions[index], speed, ttlMs, 0, 0))
+  return directions.length
+}
+
+function emitCross(stage) {
+  return emitDirections(stage, [
+    { x: 1, y: 0 }, { x: -1, y: 0 }, { x: 0, y: 1 }, { x: 0, y: -1 }
+  ], 8, 6500)
+}
+
+function emitX(stage) {
+  var diagonalValue = Math.SQRT1_2
+  return emitDirections(stage, [
+    { x: diagonalValue, y: diagonalValue }, { x: diagonalValue, y: -diagonalValue },
+    { x: -diagonalValue, y: diagonalValue }, { x: -diagonalValue, y: -diagonalValue }
+  ], 8.5, 6500)
+}
+
+function spawnMinor(board, stage) {
+  if (stage.minors.length >= stage.minorCap) return
+  var seed = nextSeed(stage.boss.seed + stage.attackSequence + stage.minors.length + 1)
+  stage.minors.push(createEnemy("minor", board, stage.boss.x + 2, stage.boss.y + 2,
+    stage.minorSpeed, seed, stage.minors.length + stage.attackSequence + 1))
+}
+
+function emitAttack(board, stage, target) {
+  if (!stage.boss) return 0
+  var sequence = stage.attackSequence++
+  var profile = stage.profile
+  if (profile === "aimed") return emitAimed(stage, target, 9, 6000, 0)
+  if (profile === "spread") return emitSpread(stage, target)
+  if (profile === "cross") return emitCross(stage)
+  if (profile === "homing") return emitAimed(stage, target, 7.5, 7000, 0.65)
+  if (profile === "slow-field") {
+    stage.projectiles.push(projectile("slow-field", stage.boss,
+      aimFrom(stage.boss, target), 5, 3500, 0, 2.5))
+    return 1
+  }
+  if (profile === "x-burst") return emitX(stage)
+  if (profile === "spawn-aimed") {
+    spawnMinor(board, stage)
+    return emitAimed(stage, target, 9, 6000, 0)
+  }
+  if (profile === "cross-aimed")
+    return sequence % 2 === 0 ? emitCross(stage) : emitAimed(stage, target, 9, 6000, 0)
+  if (profile === "x-homing")
+    return sequence % 2 === 0 ? emitX(stage) : emitAimed(stage, target, 7.5, 7000, 0.65)
+  if (profile === "rotation") {
+    var rotation = sequence % 5
+    if (rotation === 0) return emitAimed(stage, target, 9, 6000, 0)
+    if (rotation === 1) return emitSpread(stage, target)
+    if (rotation === 2) return emitCross(stage)
+    if (rotation === 3) return emitX(stage)
+    return emitAimed(stage, target, 7.5, 7000, 0.65)
+  }
+  return 0
+}
+
+function updateAttack(board, stage, previousElapsed, playerPosition) {
+  var emitted = 0
+  var telegraphAt = Math.max(0, stage.attackIntervalMs - 650)
+  if (!stage.telegraphTarget && previousElapsed <= telegraphAt && stage.attackElapsedMs >= telegraphAt)
+    stage.telegraphTarget = { x: playerPosition.x, y: playerPosition.y }
+  while (stage.attackElapsedMs >= stage.attackIntervalMs) {
+    var target = stage.telegraphTarget || { x: playerPosition.x, y: playerPosition.y }
+    emitted += emitAttack(board, stage, target)
+    stage.attackElapsedMs -= stage.attackIntervalMs
+    stage.telegraphTarget = null
+    if (stage.attackElapsedMs >= telegraphAt)
+      stage.telegraphTarget = { x: playerPosition.x, y: playerPosition.y }
+  }
+  return emitted
+}
+
+function spawnItem(board, stage) {
+  var kinds = ["time", "enemy-slow", "enemy-freeze", "player-speed"]
+  var sequence = stage.itemSequence++
+  var position = openCell(board,
+    2 + (sequence * 11) % Math.max(1, board.width - 4),
+    2 + (sequence * 7) % Math.max(1, board.height - 4), sequence + 3)
+  stage.item = { kind: kinds[sequence % kinds.length], x: position.x, y: position.y }
+}
+
+function updateItems(board, stage) {
+  while (stage.itemElapsedMs >= stage.itemIntervalMs) {
+    stage.itemElapsedMs -= stage.itemIntervalMs
+    spawnItem(board, stage)
+  }
+}
+
+function turnToward(projectileValue, target, stepMs) {
+  if (!projectileValue.turnRate) return
+  var desired = Math.atan2(target.y - projectileValue.y, target.x - projectileValue.x)
+  var current = Math.atan2(projectileValue.vy, projectileValue.vx)
+  var delta = desired - current
+  while (delta > Math.PI) delta -= Math.PI * 2
+  while (delta < -Math.PI) delta += Math.PI * 2
+  var cap = projectileValue.turnRate * stepMs / 1000
+  var angle = current + Math.max(-cap, Math.min(cap, delta))
+  projectileValue.vx = Math.cos(angle)
+  projectileValue.vy = Math.sin(angle)
+}
+
+function projectileContact(board, projectileValue, playerPosition) {
+  if (projectileValue.kind === "slow-field") {
+    var dx = projectileValue.x - playerPosition.x
+    var dy = projectileValue.y - playerPosition.y
+    return dx * dx + dy * dy <= projectileValue.radius * projectileValue.radius
+      ? "player-slow" : ""
+  }
+  if (BoardEngine.cellAt(board, Math.round(projectileValue.x), Math.round(projectileValue.y)) === BoardEngine.TRAIL)
+    return "projectile-trail"
+  var playerDx = projectileValue.x - playerPosition.x
+  var playerDy = projectileValue.y - playerPosition.y
+  return playerDx * playerDx + playerDy * playerDy <= 0.25 ? "projectile-player" : ""
+}
+
+function advanceProjectiles(board, stage, dtMs, playerPosition) {
+  var reason = ""
+  var status = ""
+  var index = 0
+  while (index < stage.projectiles.length) {
+    var shot = stage.projectiles[index]
+    var distance = Math.max(0, shot.speed * dtMs / 1000)
+    var steps = Math.max(1, Math.ceil(distance / 0.25))
+    var stepDistance = distance / steps
+    var stepMs = dtMs / steps
+    var remove = false
+    for (var step = 0; step < steps && !remove; step++) {
+      var contact = projectileContact(board, shot, playerPosition)
+      if (contact) {
+        if (contact === "player-slow") status = contact
+        else reason = contact
+        remove = true
+        break
+      }
+      turnToward(shot, playerPosition, stepMs)
+      shot.x += shot.vx * stepDistance
+      shot.y += shot.vy * stepDistance
+      contact = projectileContact(board, shot, playerPosition)
+      if (contact) {
+        if (contact === "player-slow") status = contact
+        else reason = contact
+        remove = true
+      }
+    }
+    shot.ttlMs -= dtMs
+    if (shot.ttlMs <= 0 || shot.x < 0 || shot.y < 0 ||
+        shot.x >= board.width || shot.y >= board.height) remove = true
+    if (remove) stage.projectiles.splice(index, 1)
+    else index++
+    if (reason) break
+  }
+  if (status === "player-slow") stage.effects.playerSlowMs = 2500
+  return { reason: reason, status: status }
+}
+
+function resolveCapture(stage, newlyClaimed, width) {
+  var removedMinors = []
+  var index = 0
+  while (index < stage.minors.length) {
+    var minor = stage.minors[index]
+    if (newlyClaimed[Math.round(minor.y) * width + Math.round(minor.x)]) {
+      removedMinors.push(minor)
+      stage.minors.splice(index, 1)
+    } else index++
+  }
+  var itemEffect = ""
+  if (stage.item && newlyClaimed[stage.item.y * width + stage.item.x]) {
+    itemEffect = stage.item.kind
+    if (itemEffect === "enemy-slow") stage.effects.enemySlowMs = 5000
+    else if (itemEffect === "enemy-freeze") stage.effects.enemyFreezeMs = 5000
+    else if (itemEffect === "player-speed") stage.effects.playerSpeedMs = 4000
+    stage.item = null
+  }
+  return { removedMinors: removedMinors, itemEffect: itemEffect }
 }
 
 function collisionReason(board, enemy, playerPosition) {
@@ -144,23 +372,30 @@ function advanceEnemy(board, enemy, dtMs, playerPosition, speedMultiplier) {
 function advance(board, stage, dtMs, playerPosition) {
   dtMs = Math.max(0, Number(dtMs) || 0)
   var effects = stage.effects
-  effects.enemySlowMs = Math.max(0, effects.enemySlowMs - dtMs)
-  effects.enemyFreezeMs = Math.max(0, effects.enemyFreezeMs - dtMs)
-  effects.playerSpeedMs = Math.max(0, effects.playerSpeedMs - dtMs)
-  effects.playerSlowMs = Math.max(0, effects.playerSlowMs - dtMs)
+  var previousAttackElapsed = stage.attackElapsedMs
   stage.attackElapsedMs += dtMs
   stage.itemElapsedMs += dtMs
 
-  var speedMultiplier = effects.enemyFreezeMs > 0 ? 0 : (effects.enemySlowMs > 0 ? 0.5 : 1)
+  var speedMultiplier = effects.enemyFreezeMs > 0 ? 0 : (effects.enemySlowMs > 0 ? 0.60 : 1)
   var reason = stage.boss
     ? advanceEnemy(board, stage.boss, dtMs, playerPosition, speedMultiplier) : ""
   for (var index = 0; !reason && index < stage.minors.length; index++)
     reason = advanceEnemy(board, stage.minors[index], dtMs, playerPosition, speedMultiplier)
+  var projectileResult = reason ? { reason: "", status: "" }
+    : advanceProjectiles(board, stage, dtMs, playerPosition)
+  if (!reason) reason = projectileResult.reason
+  var emitted = updateAttack(board, stage, previousAttackElapsed, playerPosition)
+  updateItems(board, stage)
+  effects.enemySlowMs = Math.max(0, effects.enemySlowMs - dtMs)
+  effects.enemyFreezeMs = Math.max(0, effects.enemyFreezeMs - dtMs)
+  effects.playerSpeedMs = Math.max(0, effects.playerSpeedMs - dtMs)
+  if (projectileResult.status !== "player-slow")
+    effects.playerSlowMs = Math.max(0, effects.playerSlowMs - dtMs)
   return {
     hit: reason.length > 0,
     reason: reason,
-    emitted: [],
+    emitted: emitted,
     sound: reason ? "hit" : "",
-    status: reason ? "hit" : "running"
+    status: reason ? "hit" : (projectileResult.status || "running")
   }
 }

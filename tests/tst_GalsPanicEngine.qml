@@ -50,4 +50,125 @@ TestCase {
     GalsPanicEngine.advance(boardB, stageB, 1750, { x: 0, y: 12 })
     compare(JSON.stringify(stageA), JSON.stringify(stageB))
   }
+
+  function test_attack_profiles_data() {
+    return [
+      { tag: "aimed", profile: "aimed", count: 1, shape: "aimed" },
+      { tag: "spread", profile: "spread", count: 2, shape: "spread" },
+      { tag: "cross", profile: "cross", count: 4, shape: "cardinal" },
+      { tag: "homing", profile: "homing", count: 1, shape: "homing" },
+      { tag: "slow-field", profile: "slow-field", count: 1, shape: "field" },
+      { tag: "x-burst", profile: "x-burst", count: 4, shape: "diagonal" },
+      { tag: "spawn-aimed", profile: "spawn-aimed", count: 1, shape: "aimed" },
+      { tag: "cross-aimed", profile: "cross-aimed", count: 4, shape: "cardinal" },
+      { tag: "x-homing", profile: "x-homing", count: 4, shape: "diagonal" },
+      { tag: "rotation", profile: "rotation", count: 1, shape: "aimed" }
+    ]
+  }
+
+  function test_attack_profiles(data) {
+    const board = BoardEngine.createBoard(40, 24, 0, 12)
+    const stage = GalsPanicEngine.createStage(board, roundFixture(data.profile))
+    const initialMinors = stage.minors.length
+    const result = GalsPanicEngine.advance(board, stage, stage.attackIntervalMs, { x: 0, y: 12 })
+    compare(result.emitted, data.count)
+    compare(stage.projectiles.length, data.count)
+    if (data.shape === "aimed") {
+      verify(stage.projectiles[0].vx < 0)
+      fuzzyCompare(stage.projectiles[0].speed, 9, 0.001)
+    } else if (data.shape === "spread") {
+      const dot = stage.projectiles[0].vx * stage.projectiles[1].vx
+        + stage.projectiles[0].vy * stage.projectiles[1].vy
+      fuzzyCompare(dot, Math.cos(24 * Math.PI / 180), 0.001)
+      fuzzyCompare(stage.projectiles[0].speed, 8.5, 0.001)
+    } else if (data.shape === "cardinal") {
+      compare(stage.projectiles.filter(function(p) { return p.vx === 0 || p.vy === 0 }).length, 4)
+    } else if (data.shape === "diagonal") {
+      compare(stage.projectiles.filter(function(p) { return p.vx !== 0 && p.vy !== 0 }).length, 4)
+    } else if (data.shape === "homing") {
+      fuzzyCompare(stage.projectiles[0].turnRate, 0.65, 0.001)
+    } else if (data.shape === "field") {
+      compare(stage.projectiles[0].kind, "slow-field")
+      fuzzyCompare(stage.projectiles[0].radius, 2.5, 0.001)
+    }
+    compare(stage.minors.length, initialMinors + (data.profile === "spawn-aimed" ? 1 : 0))
+  }
+
+  function test_aimed_attack_uses_telegraphed_player_snapshot() {
+    const board = BoardEngine.createBoard(40, 24, 0, 12)
+    const stage = GalsPanicEngine.createStage(board, roundFixture("aimed"))
+    GalsPanicEngine.advance(board, stage, stage.attackIntervalMs - 650, { x: 0, y: 12 })
+    const result = GalsPanicEngine.advance(board, stage, 650, { x: 39, y: 12 })
+    verify(result.emitted > 0)
+    verify(stage.projectiles[0].vx < 0)
+    verify(stage.projectiles[0].ttlMs > 0)
+  }
+
+  function test_projectile_trail_contact_reports_one_hit() {
+    const board = BoardEngine.createBoard(40, 24, 0, 12)
+    BoardEngine.setCellForTest(board, 5, 12, BoardEngine.TRAIL)
+    const stage = GalsPanicEngine.createStage(board, roundFixture("aimed"))
+    stage.boss = null; stage.minors = []
+    stage.projectiles = [{ kind: "projectile", x: 4, y: 12, vx: 1, vy: 0,
+      speed: 10, ttlMs: 1000, turnRate: 0 }]
+    const result = GalsPanicEngine.advance(board, stage, 200, { x: 0, y: 12 })
+    verify(result.hit)
+    compare(result.reason, "projectile-trail")
+  }
+
+  function test_slow_field_contact_applies_status_without_hit() {
+    const board = BoardEngine.createBoard(40, 24, 0, 12)
+    const stage = GalsPanicEngine.createStage(board, roundFixture("slow-field"))
+    stage.boss = null; stage.minors = []
+    stage.projectiles = [{ kind: "slow-field", x: 4, y: 12, vx: 1, vy: 0,
+      speed: 10, radius: 2.5, ttlMs: 1000, turnRate: 0 }]
+    const result = GalsPanicEngine.advance(board, stage, 100, { x: 5, y: 12 })
+    verify(!result.hit)
+    compare(result.status, "player-slow")
+    compare(stage.effects.playerSlowMs, 2500)
+    compare(stage.projectiles.length, 0)
+  }
+
+  function test_captured_item_activates_and_clears_slot_data() {
+    return [
+      { tag: "time", kind: "time", duration: 0 },
+      { tag: "enemy-slow", kind: "enemy-slow", duration: 5000 },
+      { tag: "enemy-freeze", kind: "enemy-freeze", duration: 5000 },
+      { tag: "player-speed", kind: "player-speed", duration: 4000 }
+    ]
+  }
+
+  function test_captured_item_activates_and_clears_slot(data) {
+    const effects = { enemySlowMs: 0, enemyFreezeMs: 0, playerSpeedMs: 0, playerSlowMs: 0 }
+    const stage = { item: { kind: data.kind, x: 3, y: 4 }, minors: [], effects: effects }
+    const captured = ({})
+    captured[4 * 40 + 3] = true
+    const result = GalsPanicEngine.resolveCapture(stage, captured, 40)
+    compare(result.itemEffect, data.kind)
+    compare(stage.item, null)
+    if (data.kind === "enemy-slow") compare(effects.enemySlowMs, data.duration)
+    if (data.kind === "enemy-freeze") compare(effects.enemyFreezeMs, data.duration)
+    if (data.kind === "player-speed") compare(effects.playerSpeedMs, data.duration)
+  }
+
+  function test_uncaptured_item_remains_available() {
+    const stage = { item: { kind: "time", x: 3, y: 4 }, minors: [],
+      effects: { enemySlowMs: 0, enemyFreezeMs: 0, playerSpeedMs: 0, playerSlowMs: 0 } }
+    const result = GalsPanicEngine.resolveCapture(stage, ({}), 40)
+    compare(result.itemEffect, "")
+    verify(stage.item !== null)
+  }
+
+  function test_item_spawn_sequence_is_deterministic() {
+    const board = BoardEngine.createBoard(40, 24, 0, 12)
+    const stage = GalsPanicEngine.createStage(board, roundFixture("aimed"))
+    stage.boss = null; stage.minors = []
+    const kinds = []
+    for (let index = 0; index < 4; index++) {
+      GalsPanicEngine.advance(board, stage, stage.itemIntervalMs, { x: 0, y: 12 })
+      kinds.push(stage.item.kind)
+      stage.item = null
+    }
+    compare(kinds.join(","), "time,enemy-slow,enemy-freeze,player-speed")
+  }
 }

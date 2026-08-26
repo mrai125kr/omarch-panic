@@ -1,5 +1,6 @@
 import QtQuick
 import "BoardEngine.js" as BoardEngine
+import "GalsPanicEngine.js" as GalsPanicEngine
 import "RoundData.js" as RoundData
 
 QtObject {
@@ -21,8 +22,12 @@ QtObject {
   property bool showControlHint: false
   property string monitorIdentity: ""
 
-  property var primaryEnemies: []
-  property var sparks: []
+  property var stage: null
+  readonly property var boss: stage ? stage.boss : null
+  readonly property var minorEnemies: stage ? stage.minors : []
+  readonly property var projectiles: stage ? stage.projectiles : []
+  readonly property var fieldItem: stage ? stage.item : null
+  readonly property var activeEffects: stage ? stage.effects : ({})
 
   readonly property real fixedStepMilliseconds: 1000 / 60
   readonly property int maximumCatchUpSteps: 5
@@ -66,8 +71,7 @@ QtObject {
     roundIndex = -1
     round = null
     board = null
-    primaryEnemies = []
-    sparks = []
+    stage = null
     secondsRemaining = 0
     claimRatio = 0
     hudWarning = false
@@ -97,16 +101,7 @@ QtObject {
     clearInput()
     board = BoardEngine.createBoard(120, 68, 0, 34)
     BoardEngine.rebuildBoundaryPath(board)
-    primaryEnemies = []
-    for (let index = 0; index < round.primaryEnemies; index++) {
-      const x = 40 + index * 40
-      const y = 22 + index * 22
-      const vx = index % 2 === 0 ? 1 : -1
-      primaryEnemies.push(BoardEngine.createPrimaryEnemy(x, y, vx, 0.7, 7))
-    }
-    sparks = []
-    for (let sparkIndex = 0; sparkIndex < round.sparks; sparkIndex++)
-      sparks.push(BoardEngine.createSpark(0, sparkIndex % 2 === 0 ? 1 : -1, 8))
+    stage = GalsPanicEngine.createStage(board, round)
     secondsRemaining = round.seconds
     claimRatio = 0
     hudWarning = secondsRemaining <= 20
@@ -213,7 +208,8 @@ QtObject {
     secondsRemaining = Math.max(0, round.seconds - _roundElapsedMilliseconds / 1000)
     hudWarning = secondsRemaining <= 20
     _emitWarnings(previousSeconds, secondsRemaining)
-    const elapsedFraction = Math.min(1, _roundElapsedMilliseconds / (round.seconds * 1000))
+    const elapsedFraction = Math.max(0,
+      Math.min(1, _roundElapsedMilliseconds / (round.seconds * 1000)))
     speedMultiplier = Math.min(1.35,
       BoardEngine.speedMultiplier(elapsedFraction, 1, round.speedRamp))
     if (secondsRemaining > 0) return true
@@ -244,17 +240,8 @@ QtObject {
     if (state !== "playing") return
 
     const dt = milliseconds / 1000
-    const normalDistance = playerSpeed * dt
+    const normalDistance = playerSpeed * dt * _playerEffectMultiplier()
     let movedThisStep = false
-    if (board.trail.length > 0) {
-      const activeTrailCollision = BoardEngine.advanceEnemies(board, primaryEnemies, sparks, 0,
-        speedMultiplier, round.trailBias, round.redirectRate)
-      if (activeTrailCollision.hit) {
-        _loseLife(false)
-        frameChanged()
-        return
-      }
-    }
     if (board.mode === "retracting") {
       const retraction = BoardEngine.advanceRetraction(board, normalDistance)
       if (retraction.moved) {
@@ -274,9 +261,10 @@ QtObject {
           else if (result.reason === "boundary") soundRequested("move")
         }
         if (result.closed) {
-          const closure = BoardEngine.resolveClosure(board, primaryEnemies)
+          const closure = BoardEngine.resolveClosure(board, stage.boss, stage.minors)
           claimRatio = closure.ratio
-          sparks.forEach(function(spark) { spark.path = 0 })
+          const capture = GalsPanicEngine.resolveCapture(stage, closure.newlyClaimed, board.width)
+          _applyItemEffect(capture.itemEffect)
           soundRequested("claim")
           if (_isRoundClear(claimRatio)) {
             _clearRound()
@@ -287,12 +275,29 @@ QtObject {
       }
     }
 
-    const collision = BoardEngine.advanceEnemies(board, primaryEnemies, sparks, dt,
-      speedMultiplier, round.trailBias, round.redirectRate)
-    if (collision.hit) _loseLife(false)
+    const hazards = GalsPanicEngine.advance(board, stage, milliseconds,
+      BoardEngine.playerPosition(board))
+    if (hazards.hit) _loseLife(false)
+    else if (hazards.status === "player-slow")
+      stage.effects.playerSlowMs = Math.max(stage.effects.playerSlowMs, 2500)
     claimRatio = BoardEngine.claimedRatio(board)
     _advanceControlHint(milliseconds, movedThisStep)
     frameChanged()
+  }
+
+  function _playerEffectMultiplier() {
+    if (!stage) return 1
+    const boosted = stage.effects.playerSpeedMs > 0 ? 1.25 : 1
+    const slowed = stage.effects.playerSlowMs > 0 ? 0.70 : 1
+    return Math.min(1.25, boosted * slowed)
+  }
+
+  function _applyItemEffect(itemEffect) {
+    if (itemEffect !== "time") return
+    const nextRemaining = Math.min(190, secondsRemaining + 10)
+    _roundElapsedMilliseconds = (round.seconds - nextRemaining) * 1000
+    secondsRemaining = nextRemaining
+    hudWarning = secondsRemaining <= 20
   }
 
   function _isRoundClear(ratio) {
