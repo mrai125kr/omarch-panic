@@ -230,3 +230,61 @@ Fresh verification at 2026-08-26 20:34 KST used runtime commit
   occupy the dedicated band above the playfield at both tested window sizes.
 
 The overlay was hidden after the capture and zero `Omarch Panic` clients remain.
+
+## Exact contour navigation verification
+
+Fresh verification at 2026-08-26 22:27 KST used source commit
+`a3aaff9c6a013ac4e58ee8646e7fef3343158a1d`.
+
+- The repository offscreen suite passed 174 tests with 0 failed, 0 skipped,
+  and 0 blacklisted. This includes the exhaustive 16 two-by-two vertex masks
+  and all 512 framed three-by-three masks. It also proves that the canvas
+  boundary-segment array equals the engine contour segment array element for
+  element. A production-only search found zero obsolete projected-cell
+  navigation symbols.
+- `/usr/lib/qt6/bin/qmllint -I /usr/share/omarchy/shell BarWidget.qml
+  OmarchPanic.qml src/*.qml` exited 0. Its 14 warnings are limited to the
+  documented dynamic Omarchy shell environment: 5 import, 2 unresolved-type,
+  6 unqualified/grouped-property, and 1 resulting `BarWidget` inheritance-cycle
+  warning. `omarchy plugin validate .` and the pre-install `git diff --check`
+  both exited 0.
+- The verified source tree was synchronized with `rsync -a --delete`, excluding
+  `.git`, `.superpowers`, `docs`, and `tests`, into
+  `~/.config/omarchy/plugins/io.github.mrai.omarch-panic/`. Repository and
+  installed-runtime sorted SHA-256 manifests each contained 40 files, their
+  diff was zero bytes, and both manifest files hashed to
+  `8b1dd482e60bae8e01c920bdb4d6d80d31aad871f1fe7e8a8b3a5c3dd5f4dd67`.
+  A second full suite loaded the installed `src` tree through a temporary test
+  directory and independently passed the same 174 tests with no failures.
+- A safe isolated Quickshell process, using the installed `GameController` and
+  `GameCanvas` with the existing non-production `autoTick: false` test gate,
+  loaded and rendered offscreen. It advanced 60 16 ms frames of held-Space
+  movement and exited 0 with `state=playing`, `mode=drawing`, fractional
+  presentation position `(29.300, 34.500)`, and a 29-cell trail. It did not
+  attach to, control, restart, or expose the locked desktop session.
+- Deterministic installed-runtime coverage exercised the two-sided concave
+  segment walk, diagonal checkerboard point contact without cycle crossover,
+  narrow one-cell local mask arrangements and alternating contour turns,
+  partial and repeated release/repress during outward motion, complete long
+  retraction to the exact origin, closure rebinding from all four directions,
+  and one uninterrupted held-Space signal through closure, boundary travel,
+  and a second cut. Every asserted position stayed on the canonical contour;
+  the closure tests reject claimed-interior entry and leave no active trail
+  stranded.
+- Smooth-motion evidence is deterministic rather than desktop-video evidence:
+  60 consecutive 16 ms callbacks emitted 60 frames and, after initial
+  interpolation warm-up, every sampled presentation coordinate advanced with
+  no plateau. All 11 installed WAV assets decoded fully with `ffmpeg`; `ffprobe`
+  reported mono 44.1 kHz PCM S16LE for each. `AudioBus` also passed its
+  quiet-volume (`<= 0.08`) and movement-throttle (`>= 120 ms`) test. Audible
+  playback was not claimed because the isolated runner had no PipeWire device.
+
+The required live-session restart and direct desktop adversarial pass could not
+be completed while this evidence was recorded. `omarchy restart shell` refused
+with `Refusing to restart Omarchy shell while the session is locked`, and shell
+lock IPC reported `secure: true`. The safety guard was not bypassed. Therefore
+the exact installed files and isolated rendering are verified, but no claim is
+made that the locked desktop created both reported notch shapes, corridors, or
+the full live held-input sequence after a fresh process restart. A single real
+restart and direct live pass remain required after the session is naturally
+unlocked.
