@@ -17,7 +17,7 @@ QtObject {
   property bool hudWarning: false
   property real speedMultiplier: 1
   property bool autoTick: true
-  property bool testHooksEnabled: !autoTick
+  readonly property bool testHooksEnabled: !autoTick
   property bool showControlHint: false
 
   property var primaryEnemies: []

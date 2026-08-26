@@ -250,30 +250,35 @@ Item {
 
     Text {
       id: endingHeading
+      objectName: "endingHeading"
       anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: parent.height * 0.025 }
       text: "$10M COMPLETE"
       color: Theme.primary; font.family: Theme.fontFamily; font.pixelSize: Math.max(34, root.height * 0.059); font.bold: true; font.letterSpacing: 3
     }
     Grid {
       id: portraitGrid
+      objectName: "endingPortraitGrid"
       anchors { top: endingHeading.bottom; horizontalCenter: parent.horizontalCenter; topMargin: parent.height * 0.018 }
       columns: 5
       spacing: parent.width * 0.009
       Repeater {
         model: RoundData.count()
         Item {
+          id: endingTile
           required property int index
           width: root.width * 0.15
           height: root.height * 0.205
           property var patron: RoundData.at(index)
           Image {
             id: endingPortrait
+            objectName: "endingPortrait" + endingTile.index
             anchors { fill: parent; bottomMargin: parent.height * 0.16 }
             source: Qt.resolvedUrl("../assets/portraits/" + parent.patron.portrait)
             fillMode: Image.PreserveAspectCrop
             opacity: 0.78
           }
           Text {
+            objectName: "endingFallback" + endingTile.index
             anchors { fill: parent; bottomMargin: parent.height * 0.16; margins: parent.width * 0.05 }
             visible: endingPortrait.status === Image.Error
             text: parent.patron.name.toUpperCase()
@@ -292,6 +297,7 @@ Item {
             border.width: 1
           }
           Text {
+            objectName: "endingLabel" + endingTile.index
             anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter }
             text: parent.patron.name === "DHH" ? "DHH" : parent.patron.name.split(" ").slice(-1)[0].toUpperCase()
             color: Theme.primary; font.family: Theme.fontFamily; font.pixelSize: Math.max(9, root.height * 0.014); font.bold: true
@@ -303,11 +309,11 @@ Item {
       anchors { top: portraitGrid.bottom; horizontalCenter: parent.horizontalCenter; topMargin: parent.height * 0.016 }
       width: parent.width * 0.9
       spacing: parent.height * 0.008
-      Text { anchors.horizontalCenter: parent.horizontalCenter; text: "THANK YOU, FOUNDING PATRONS"; color: Theme.signal; font.family: Theme.fontFamily; font.pixelSize: Math.max(15, root.height * 0.023); font.bold: true; font.letterSpacing: 1 }
-      Text { anchors.horizontalCenter: parent.horizontalCenter; text: "Ten people backed a freer, more personal future for computing."; color: Theme.primary; font.family: Theme.fontFamily; font.pixelSize: Math.max(11, root.height * 0.017) }
-      Text { anchors.horizontalCenter: parent.horizontalCenter; text: "May their support help Linux grow bolder, more beautiful, and more open."; color: Theme.muted; font.family: Theme.fontFamily; font.pixelSize: Math.max(11, root.height * 0.017) }
-      Text { anchors.horizontalCenter: parent.horizontalCenter; text: "THE NEXT DESKTOP IS OURS TO BUILD."; color: Theme.signal; font.family: Theme.fontFamily; font.pixelSize: Math.max(13, root.height * 0.020); font.bold: true }
-      Text { anchors.horizontalCenter: parent.horizontalCenter; text: "omarchy.org/news/2026/08/omacom-foundation-funding-hits-10m/"; color: Theme.muted; font.family: Theme.fontFamily; font.pixelSize: Math.max(9, root.height * 0.014) }
+      Text { objectName: "endingThanks"; anchors.horizontalCenter: parent.horizontalCenter; text: "THANK YOU, FOUNDING PATRONS"; color: Theme.signal; font.family: Theme.fontFamily; font.pixelSize: Math.max(15, root.height * 0.023); font.bold: true; font.letterSpacing: 1 }
+      Text { objectName: "endingLineOne"; anchors.horizontalCenter: parent.horizontalCenter; text: "Ten people backed a freer, more personal future for computing."; color: Theme.primary; font.family: Theme.fontFamily; font.pixelSize: Math.max(11, root.height * 0.017) }
+      Text { objectName: "endingLineTwo"; anchors.horizontalCenter: parent.horizontalCenter; text: "May their support help Linux grow bolder, more beautiful, and more open."; color: Theme.muted; font.family: Theme.fontFamily; font.pixelSize: Math.max(11, root.height * 0.017) }
+      Text { objectName: "endingCallToAction"; anchors.horizontalCenter: parent.horizontalCenter; text: "THE NEXT DESKTOP IS OURS TO BUILD."; color: Theme.signal; font.family: Theme.fontFamily; font.pixelSize: Math.max(13, root.height * 0.020); font.bold: true }
+      Text { objectName: "endingUrl"; enabled: false; anchors.horizontalCenter: parent.horizontalCenter; text: "omarchy.org/news/2026/08/omacom-foundation-funding-hits-10m/"; color: Theme.muted; font.family: Theme.fontFamily; font.pixelSize: Math.max(9, root.height * 0.014) }
       Item { width: 1; height: root.height * 0.004 }
       Row {
         anchors.horizontalCenter: parent.horizontalCenter
