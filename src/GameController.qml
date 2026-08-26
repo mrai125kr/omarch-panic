@@ -184,6 +184,10 @@ QtObject {
   function advance(milliseconds) {
     if (typeof milliseconds !== "number" || !isFinite(milliseconds) || milliseconds <= 0)
       return
+    if (state === "round-intro" || state === "life-lost") {
+      _advanceStateTimer(milliseconds)
+      return
+    }
     if (state === "playing" && !_advanceRoundClock(milliseconds)) {
       _accumulatedMilliseconds = 0
       frameChanged()
@@ -201,13 +205,14 @@ QtObject {
   }
 
   function _productionTick() {
-    _synchronizeElapsedClock(state === "playing")
+    _synchronizeElapsedClock(state === "playing" || state === "round-intro" ||
+      state === "life-lost")
   }
 
-  function _synchronizeElapsedClock(creditActivePlay) {
+  function _synchronizeElapsedClock(advanceCurrentState) {
     if (!elapsedClock) return
     const milliseconds = elapsedClock.restartMs()
-    if (creditActivePlay && state === "playing") advance(milliseconds)
+    if (advanceCurrentState) advance(milliseconds)
   }
 
   function beginPlaying() {
@@ -234,25 +239,6 @@ QtObject {
   }
 
   function _fixedStep(milliseconds) {
-    if (state === "round-intro") {
-      _stateElapsedMilliseconds += milliseconds
-      if (_stateElapsedMilliseconds >= 1500) {
-        beginPlaying()
-        return
-      }
-      frameChanged()
-      return
-    }
-    if (state === "life-lost") {
-      _stateElapsedMilliseconds += milliseconds
-      if (_stateElapsedMilliseconds >= 600) {
-        _createRoundInstance()
-        state = "round-intro"
-        _stateElapsedMilliseconds = 0
-      }
-      frameChanged()
-      return
-    }
     if (state !== "playing") return
 
     const dt = milliseconds / 1000
@@ -300,6 +286,27 @@ QtObject {
     claimRatio = BoardEngine.claimedRatio(board)
     _advanceControlHint(milliseconds, movedThisStep)
     frameChanged()
+  }
+
+  function _advanceStateTimer(milliseconds) {
+    if (state === "round-intro") {
+      _stateElapsedMilliseconds += milliseconds
+      if (_stateElapsedMilliseconds >= 1500) {
+        beginPlaying()
+        return
+      }
+      frameChanged()
+      return
+    }
+    if (state === "life-lost") {
+      _stateElapsedMilliseconds += milliseconds
+      if (_stateElapsedMilliseconds >= 600) {
+        _createRoundInstance()
+        state = "round-intro"
+        _stateElapsedMilliseconds = 0
+      }
+      frameChanged()
+    }
   }
 
   function _playerEffectMultiplier() {

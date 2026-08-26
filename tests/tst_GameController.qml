@@ -68,6 +68,36 @@ TestCase {
     compare(game.state, "playing")
   }
 
+  function test_production_ticks_advance_round_intro_without_charging_round_clock() {
+    const game = makeGame()
+    const fakeClock = statefulClock()
+    game.elapsedClock = fakeClock
+    game.startCampaign()
+
+    fakeClock.now = 1500
+    game._productionTick()
+
+    compare(game.state, "playing")
+    fuzzyCompare(game.secondsRemaining, 180, 0.001)
+  }
+
+  function test_production_ticks_advance_life_lost_into_fresh_round_intro() {
+    const game = makeGame()
+    const fakeClock = statefulClock()
+    game.elapsedClock = fakeClock
+    game.startCampaign()
+    game.beginPlaying()
+    const lostRoundBoard = game.board
+    game.loseLifeForTest()
+
+    fakeClock.now = 600
+    game._productionTick()
+
+    compare(game.state, "round-intro")
+    verify(game.board !== lostRoundBoard)
+    fuzzyCompare(game.secondsRemaining, 180, 0.001)
+  }
+
   function test_focus_pause_clears_input() {
     const game = makeGame()
     game.startCampaign(); game.beginPlayForTest()
