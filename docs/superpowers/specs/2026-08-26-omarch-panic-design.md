@@ -17,6 +17,7 @@ The first live user playtest supersedes the earlier fullscreen and pacing assump
 - Player movement targets 30 logical cells per second and the renderer caches static claim geometry so movement feels fast and continuous rather than sluggish or frame-bound.
 - A physically held Space key remains logically active after a successful closure. If the round does not clear, the engine immediately arms the next draw from the new claimed boundary; the player does not need to release and press Space again.
 - Round 1 must already provide meaningful danger: two primary enemies, one boundary spark, an 82-second timer, 0.16 redirect rate, 0.08 trail bias, and a 0.22 speed ramp. Later rounds remain capped at two primary enemies, two sparks, and a 35% speed ramp.
+- Round clear requires at least 95% claimed territory. A completed enclosure keeps the largest remaining unclaimed component, claims every smaller enclosed component, and removes primary enemies whose current cells lie inside those newly claimed components.
 
 The game is English-only. It is a respectful celebration of the ten Founding Patrons. Portraits are stylized, non-sexual, recognizable monochrome likenesses derived from public reference photographs. Each round identifies its patron with a real name, X handle, and organization.
 
@@ -115,10 +116,10 @@ The outer border begins claimed. The patron portrait is visible only beneath cla
 - Pressing and holding Space from a claimed boundary starts an orthogonal trail into unclaimed space.
 - Arrow keys extend the trail one axis at a time while Space remains held.
 - Rejoining any claimed boundary closes the trail.
-- After closure, the engine identifies every connected unclaimed component. Every component containing one or more primary enemies remains unclaimed; every component containing no primary enemy becomes claimed.
+- After closure, the engine identifies every connected unclaimed component. The largest component remains unclaimed; every smaller enclosed component becomes claimed. A primary enemy inside a newly claimed component is captured and removed from the round.
 - If Space is still physically held after closure and the round has not cleared, drawing is immediately re-armed from the new claimed boundary so the next valid arrow movement continues expansion without another Space key transition.
 - The claimed percentage excludes the fixed outer border.
-- Reaching at least 80% completes the round.
+- Reaching at least 95% completes the round.
 
 Immediate 180-degree reversal into the most recent trail segment is allowed only through the release-and-retract mechanic, not as a normal drawing move. This prevents ambiguous self-overlap.
 
@@ -249,8 +250,8 @@ All assets are bundled and addressed by safe relative paths. Missing portrait or
 - Multiple release/resume cycles preserve a valid trail history.
 - Full retraction deletes the trail and restores the starting state.
 - Enemy-to-trail, enemy-to-player, and spark-to-player collisions each cost one life exactly once.
-- Flood fill always preserves the component containing a primary enemy.
-- Claimed percentage excludes the fixed border and clears at 80% or more.
+- Flood fill retains the largest unclaimed component and removes any primary enemy enclosed inside a newly claimed component.
+- Claimed percentage excludes the fixed border and clears at 95% or more.
 - Losing the third life and retrying restores three lives on the same round.
 - Round 10 clear reaches the ending state.
 - The final-ten-second warning emits exactly one tick per second and never increases speed beyond 35%.

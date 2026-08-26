@@ -16,7 +16,7 @@
 - Manifest schema is version 1 and declares `bar-widget` plus `overlay`.
 - Runtime uses QML and bundled JavaScript only: no process execution, network calls, elevation, telemetry, install hooks, symlinks, or user-file writes.
 - Board dimensions are exactly 120×68 logical cells and the rendered playfield is 16:10.
-- Round clear threshold is 80%; campaign length is exactly ten rounds; lives are three.
+- Round clear threshold is 95%; campaign length is exactly ten rounds; lives are three.
 - Player speed is fixed across rounds and retraction speed is exactly 1.5 times player speed.
 - No round contains more than two primary enemies or two boundary sparks.
 - The timer continues during drawing and retraction; warning presentation begins at 20 seconds and the final 10 seconds emit one warning tick per second without exceeding the 35% speed cap.
@@ -24,6 +24,7 @@
 - Keeping Space physically held through a successful closure immediately re-arms drawing from the new claimed boundary when the round continues.
 - Player speed is 30 logical cells/second; static claim geometry is cached between closures to avoid full-grid Canvas work on every frame.
 - The first round uses 82 seconds, two primary enemies, one spark, 0.16 redirect rate, 0.08 trail bias, and 0.22 speed ramp. All rounds remain capped at two primary enemies, two sparks, and 0.35 ramp.
+- Closure keeps the largest remaining unclaimed component, claims every smaller enclosed component, and removes primary enemies captured inside newly claimed components.
 - UI copy is English-only.
 - Palette locks: background `#0C0905`, primary amber `#F5C66A`, bright signal `#FFF9E6`.
 - Portraits are respectful, recognizable, non-sexual, newly generated likenesses; no Gals Panic assets or adult content.
@@ -567,7 +568,7 @@ Expected: FAIL on the first undefined Task 5 function.
 
 - [ ] **Step 3: Implement closure resolution and percentage**
 
-`resolveClosure` must temporarily treat every trail cell as claimed, breadth-first search every remaining unclaimed component, mark components containing any enemy coordinate as retained, claim all other components, clear trail history, set `mode` to `boundary`, and return `{ claimed, ratio }`. `claimedRatio` divides claimed interior cells by `(width - 2) * (height - 2)`. Export `setCellForTest` as a narrow test seam that delegates to the private setter.
+`resolveClosure` must temporarily treat every trail cell as claimed, breadth-first search every remaining unclaimed component, retain the largest component (stable discovery order breaks equal-size ties), claim every smaller enclosed component, remove from the supplied primary-enemy array every enemy whose current rounded cell lies in a newly claimed component, clear trail history, set `mode` to `boundary`, and return `{ claimed, ratio, removedEnemies }`. `claimedRatio` divides claimed interior cells by `(width - 2) * (height - 2)`. Export `setCellForTest` as a narrow test seam that delegates to the private setter.
 
 Use queue arrays with an integer head index; do not call `Array.shift()` inside the grid flood fill.
 
@@ -884,7 +885,7 @@ Use the live plugin overlay to verify:
 4. release begins visibly faster 1.5× retraction;
 5. re-press stops retraction and resumes from that point;
 6. enemy/trail collision removes one life and restarts the same round;
-7. 80% claim reaches round clear;
+7. 95% claim reaches round clear;
 8. deterministic debug completion traverses all ten patrons in order;
 9. DHH clear reaches `$10M COMPLETE`;
 10. Escape and focus loss pause without a stuck key on resume.
