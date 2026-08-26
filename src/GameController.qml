@@ -28,6 +28,9 @@ QtObject {
   readonly property var projectiles: stage ? stage.projectiles : []
   readonly property var fieldItem: stage ? stage.item : null
   readonly property var activeEffects: stage ? stage.effects : ({})
+  readonly property var primaryEnemies: stage
+    ? (stage.boss ? [stage.boss] : []).concat(stage.minors) : []
+  readonly property var sparks: []
 
   readonly property real fixedStepMilliseconds: 1000 / 60
   readonly property int maximumCatchUpSteps: 5

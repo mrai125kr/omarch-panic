@@ -116,6 +116,19 @@ TestCase {
     compare(result.reason, "projectile-trail")
   }
 
+  function test_projectile_cannot_collide_beyond_remaining_lifetime() {
+    const board = BoardEngine.createBoard(40, 24, 0, 12)
+    BoardEngine.setCellForTest(board, 6, 12, BoardEngine.TRAIL)
+    const stage = GalsPanicEngine.createStage(board, roundFixture("aimed"))
+    stage.boss = null; stage.minors = []
+    stage.projectiles = [{ kind: "projectile", x: 4, y: 12, vx: 1, vy: 0,
+      speed: 10, ttlMs: 100, turnRate: 0 }]
+    const result = GalsPanicEngine.advance(board, stage, 300, { x: 0, y: 12 })
+    verify(!result.hit)
+    compare(result.reason, "")
+    compare(stage.projectiles.length, 0)
+  }
+
   function test_slow_field_contact_applies_status_without_hit() {
     const board = BoardEngine.createBoard(40, 24, 0, 12)
     const stage = GalsPanicEngine.createStage(board, roundFixture("slow-field"))

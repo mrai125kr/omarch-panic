@@ -254,11 +254,12 @@ function advanceProjectiles(board, stage, dtMs, playerPosition) {
   var index = 0
   while (index < stage.projectiles.length) {
     var shot = stage.projectiles[index]
-    var distance = Math.max(0, shot.speed * dtMs / 1000)
+    var activeMs = Math.min(dtMs, Math.max(0, shot.ttlMs))
+    var distance = Math.max(0, shot.speed * activeMs / 1000)
     var steps = Math.max(1, Math.ceil(distance / 0.25))
     var stepDistance = distance / steps
-    var stepMs = dtMs / steps
-    var remove = false
+    var stepMs = activeMs / steps
+    var remove = activeMs <= 0
     for (var step = 0; step < steps && !remove; step++) {
       var contact = projectileContact(board, shot, playerPosition)
       if (contact) {

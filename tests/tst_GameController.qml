@@ -44,6 +44,20 @@ TestCase {
     compare(game.fieldItem, null)
   }
 
+  function test_legacy_canvas_projections_are_backed_by_stage() {
+    const game = makeGame()
+    game.startCampaign()
+    compare(game.primaryEnemies.length, 1 + game.stage.minors.length)
+    verify(game.primaryEnemies[0] === game.stage.boss)
+    for (let index = 0; index < game.stage.minors.length; index++)
+      verify(game.primaryEnemies[index + 1] === game.stage.minors[index])
+    compare(game.sparks.length, 0)
+
+    game.stage = null
+    compare(game.primaryEnemies.length, 0)
+    compare(game.sparks.length, 0)
+  }
+
   function test_round_intro_transitions_after_one_point_five_seconds() {
     const game = makeGame()
     game.startCampaign()
