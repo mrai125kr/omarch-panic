@@ -19,6 +19,7 @@ The first live user playtest supersedes the earlier fullscreen and pacing assump
 - Round 1 must already provide meaningful danger: two primary enemies, one boundary spark, an 82-second timer, 0.16 redirect rate, 0.08 trail bias, and a 0.22 speed ramp. Later rounds remain capped at two primary enemies, two sparks, and a 35% speed ramp.
 - Round clear requires at least 95% claimed territory. A completed enclosure keeps the largest remaining unclaimed component, claims every smaller enclosed component, and removes primary enemies whose current cells lie inside those newly claimed components.
 - The game palette binds to Omarchy's live `qs.Commons.Color` background, accent, and foreground roles so it follows the active desktop theme. If a role is unavailable, use the dark-purple Omarchy fallback `#0B0912`, `#8B5CF6`, and `#C4B5FD`.
+- Each patron has one respectful English biography sentence derived from official patron and company profiles. Show it on the round intro and round-clear screens, and in a compact in-play information panel once claimed territory first reveals the portrait.
 
 The game is English-only. It is a respectful celebration of the ten Founding Patrons. Portraits are stylized, non-sexual, recognizable monochrome likenesses derived from public reference photographs. Each round identifies its patron with a real name, X handle, and organization.
 
@@ -195,10 +196,10 @@ The top HUD is compact and separated from the board by a one-pixel amber rule. T
 ### 8.3 Screens
 
 - **Title:** `OMARCH PANIC`, `$10M CELEBRATION GAME`, `PRESS SPACE`, and the two-line control hint.
-- **Round intro:** round number, patron name, X handle, organization, and `READY` countdown.
-- **Playing:** portrait reveal board, compact HUD, and transient retraction label.
+- **Round intro:** round number, patron name, X handle, organization, one-sentence biography, and `READY` countdown.
+- **Playing:** portrait reveal board, compact HUD, transient retraction label, and a compact biography panel after the first successful claim.
 - **Pause:** `RESUME`, `RETRY ROUND`, `QUIT TO TITLE`, `CLOSE GAME`.
-- **Round clear:** full portrait, `SECTOR ## SECURED`, name, X handle, organization, claimed percentage, and `SPACE · NEXT ROUND`.
+- **Round clear:** full portrait, `SECTOR ## SECURED`, name, X handle, organization, one-sentence biography, claimed percentage, and `SPACE · NEXT ROUND`.
 - **Game over:** current round identity plus retry, title, and close actions.
 - **Ending:** a 5×2 montage of all ten portraits with `$10M COMPLETE`, `THANK YOU, FOUNDING PATRONS`, `Ten people backed a freer, more personal future for computing.`, `May their support help Linux grow bolder, more beautiful, and more open.`, `THE NEXT DESKTOP IS OURS TO BUILD.`, the visible official URL `omarchy.org/news/2026/08/omacom-foundation-funding-hits-10m/`, and return/close actions. The URL is displayed as code-native text and does not launch a browser.
 

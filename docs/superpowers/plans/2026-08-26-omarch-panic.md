@@ -26,6 +26,7 @@
 - The first round uses 82 seconds, two primary enemies, one spark, 0.16 redirect rate, 0.08 trail bias, and 0.22 speed ramp. All rounds remain capped at two primary enemies, two sparks, and 0.35 ramp.
 - Closure keeps the largest remaining unclaimed component, claims every smaller enclosed component, and removes primary enemies captured inside newly claimed components.
 - UI copy is English-only.
+- Every round-data row includes a respectful one-sentence English patron biography; render it on intro, after first portrait reveal during play, and on round clear.
 - Palette follows live `qs.Commons.Color.background/accent/foreground`; fallbacks are `#0B0912`, `#8B5CF6`, and `#C4B5FD`.
 - Portraits are respectful, recognizable, non-sexual, newly generated likenesses; no Gals Panic assets or adult content.
 - Runtime is offline and every portrait and sound asset is stored under `assets/`.
