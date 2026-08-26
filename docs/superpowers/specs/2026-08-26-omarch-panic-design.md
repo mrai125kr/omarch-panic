@@ -1,7 +1,7 @@
 # Omarch Panic Design Specification
 
 Date: 2026-08-26  
-Status: Approved for implementation planning
+Status: Approved Gals Panic-style revision; awaiting user spec review
 
 ## 1. Product Summary
 
@@ -16,10 +16,29 @@ The first live user playtest supersedes the earlier fullscreen and pacing assump
 - Default presentation is a normal 1200×750 floating window, resizable down to 800×500; fullscreen is not the default.
 - Player movement targets 30 logical cells per second and the renderer caches static claim geometry so movement feels fast and continuous rather than sluggish or frame-bound.
 - A physically held Space key remains logically active after a successful closure. If the round does not clear, the engine immediately arms the next draw from the new claimed boundary; the player does not need to release and press Space again.
-- Round 1 must already provide meaningful danger: two primary enemies, one boundary spark, an 82-second timer, 0.16 redirect rate, 0.08 trail bias, and a 0.22 speed ramp. Later rounds remain capped at two primary enemies, two sparks, and a 35% speed ramp.
-- Round clear requires at least 95% claimed territory. A completed enclosure keeps the largest remaining unclaimed component, claims every smaller enclosed component, and removes primary enemies whose current cells lie inside those newly claimed components.
+- Round 1 must already provide meaningful danger: one persistent boss, two capturable minor roamers, one boundary Sparx, a slow telegraphed aimed shot, and an 82-second timer. Later rounds remain capped at one boss, three minor roamers, two Sparx, five active projectiles, and a 35% movement-speed ramp.
+- Round clear requires at least 95% claimed territory. A completed enclosure keeps the unclaimed component containing the persistent boss, claims every other enclosed component, and removes minor enemies caught inside newly claimed territory. A deterministic largest-component fallback applies only when no valid boss component exists.
 - The game palette binds to Omarchy's live `qs.Commons.Color` background, accent, and foreground roles so it follows the active desktop theme. If a role is unavailable, use the dark-purple Omarchy fallback `#0B0912`, `#8B5CF6`, and `#C4B5FD`.
 - Each patron has one respectful English biography sentence derived from official patron and company profiles. Show it on the round intro and round-clear screens, and in a compact in-play information panel once claimed territory first reveals the portrait.
+
+## Gals Panic pressure-system amendment
+
+The second live playtest supersedes the earlier two-primary redirect model. The game now follows the later Gals Panic family more closely: one persistent boss moves freely through unclaimed territory, capturable minor enemies complicate cuts, boundary enemies pressure safe movement, and the boss rotates through readable projectile attacks. The purpose is arcade tension through interacting threats, not a bullet-hell conversion.
+
+The pressure model is grounded in the original Qix lineage and later Gals Panic variants:
+
+- Qix supplies the unclaimed-area threat, boundary Sparx, active-trail collision, and Fuse that punishes stopping during a cut.
+- Later Gals Panic games supply a persistent stage boss, capturable or removable minor enemies, distinct per-stage projectile patterns, and escalating attack pressure.
+- Volfied supplies the boss-containing-component rule: after a closure, the connected unclaimed component containing the boss remains active while other enclosed components become claimed.
+
+Reference material:
+
+- Qix Game Manual: https://www.thegameisafootarcade.com/wp-content/uploads/2017/04/Qix-Game-Manual.pdf
+- Gals Panic arcade overview: https://www.arcade-museum.com/Videogame/gals-panic
+- Gals Panic 3 overview and attack examples: https://www.mobygames.com/game/68419/gals-panic-3/
+- Volfied manual: https://oldgamesdownload.com/wp-content/uploads/Volfied-Manual-DOS.pdf
+
+A held Space key is an input intent, not a forced board mode. The intent survives ordinary closures. While Space remains held, the player can continue along a claimed boundary and automatically begins another cut upon entering an unclaimed cell. Only a physical Space release, life loss, pause, focus loss, round transition, or close clears that intent.
 
 The game is English-only. It is a respectful celebration of the ten Founding Patrons. Portraits are stylized, non-sexual, recognizable monochrome likenesses derived from public reference photographs. Each round identifies its patron with a real name, X handle, and organization.
 
@@ -115,11 +134,12 @@ The outer border begins claimed. The patron portrait is visible only beneath cla
 ### 6.2 Movement and Claiming
 
 - Arrow keys move the player along claimed boundaries while Space is not held.
-- Pressing and holding Space from a claimed boundary starts an orthogonal trail into unclaimed space.
+- Pressing and holding Space records persistent draw intent; it does not force the player into drawing mode while the player remains on a claimed boundary.
+- With Space held, claimed-boundary movement remains valid. Moving from a claimed boundary into an unclaimed cell automatically starts an orthogonal trail.
 - Arrow keys extend the trail one axis at a time while Space remains held.
 - Rejoining any claimed boundary closes the trail.
-- After closure, the engine identifies every connected unclaimed component. The largest component remains unclaimed; every smaller enclosed component becomes claimed. A primary enemy inside a newly claimed component is captured and removed from the round.
-- If Space is still physically held after closure and the round has not cleared, drawing is immediately re-armed from the new claimed boundary so the next valid arrow movement continues expansion without another Space key transition.
+- After closure, the engine identifies every connected unclaimed component. The component containing the persistent boss remains unclaimed; every other enclosed component becomes claimed. Minor enemies inside newly claimed components are captured and removed from the round. A deterministic largest-component fallback is used only if no valid boss component exists.
+- If Space is still physically held after closure and the round has not cleared, the board returns to boundary mode without clearing draw intent. The same held arrow continues on the next fixed step when legal; if it points into a blocked claimed interior, changing only the arrow direction is sufficient to continue. Space never needs to be pressed again.
 - The claimed percentage excludes the fixed outer border.
 - Reaching at least 95% completes the round.
 
@@ -140,34 +160,54 @@ The implementation must avoid teleporting between cells when a Space transition 
 
 ### 6.4 Enemies and Collision
 
-- Primary enemies move only in unclaimed territory and bounce or redirect at claimed boundaries.
-- Boundary sparks move along claimed edges and can collide with the player.
-- Later rounds introduce additional primary enemies and a trail-seeking movement bias.
-- Contact between a primary enemy and the active trail, a primary enemy and the player, or a spark and the player costs one life.
+- Every boss and minor enemy remains inside connected unclaimed territory. None may cross a claimed cell, active trail, or board edge.
+- Each round has one persistent boss. It moves continuously at non-axis-aligned headings, reflects from claimed geometry, and periodically chooses a deterministic new diagonal or curved heading so it roams throughout its available component instead of repeating a short horizontal or vertical path.
+- Minor roamers also move through unclaimed territory with independent diagonal headings. A minor caught inside newly claimed territory is removed immediately; the boss is never removed by an ordinary enclosure.
+- Boundary Sparx move along claimed edges and can collide with the player. During the late-round time-pressure phase they become Super Sparx, reverse or reroute more aggressively, and remain confined to boundary paths.
+- Stopping for 0.8 seconds while an active trail exists ignites one Fuse at the trail origin. The Fuse advances along the exact trail history toward the player and disappears on closure, full retraction, or life loss. Continued player movement prevents ignition; at most one Fuse exists.
+- The boss owns one deterministic attack scheduler and uses the round's assigned Gals Panic-style pattern. Every attack has a 0.55–0.8 second visual and audio telegraph. Projectiles do not modify board cells and may cross claimed and unclaimed territory, as their purpose is to threaten both boundary safety and active cuts.
+- Supported patterns are a single aimed orb, a shallow fan, a four-way cross, an X burst, and a slow limited-steering orb. Only one scheduled pattern fires at a time; later rounds alternate approved patterns rather than stacking simultaneous volleys.
+- Projectiles, the boss, minor roamers, Fuse, and Sparx each cost exactly one life when touching the player. The boss, a minor roamer, Fuse, or a projectile touching any active-trail segment also costs exactly one life.
+- A hit consumes the complete hazard event, enters the existing life-lost state, and cannot deduct another life during the restart transition.
 - The player starts each campaign and each game-over retry with three lives.
 - Losing a life restarts the current round from its initial board and timer.
 - Losing the third life opens Game Over. `Retry Round` restores three lives and restarts the current round; it does not return to round one.
 
+### 6.5 Projectile fairness
+
+- No projectile may spawn overlapping the player, active trail, or a claimed boundary cell occupied by the player.
+- A telegraph locks the pattern and aim snapshot before the projectile is emitted; the game does not silently retarget a normal aimed shot after the warning begins.
+- The limited-steering orb has a visible distinct shape, a strict turn-rate cap, and a fixed lifetime. It cannot orbit indefinitely.
+- The projectile cap is two active shots in rounds 1–2, three in rounds 3–5, four in rounds 6–8, and five in rounds 9–10. A scheduler skips a shot rather than exceeding the cap.
+- At normal player speed, every emitted pattern leaves at least one reachable escape direction from the player's sampled position. Pattern spacing and telegraph time, not invisible invulnerability, provide fairness.
+- Projectiles and telegraphs are visually distinct from the portrait, claim mask, enemies, and active trail without relying on color alone.
+
 ## 7. Difficulty and Round Order
 
-Player speed is identical in every round. Retraction is always exactly 1.5 times player speed. Difficulty changes only through time limits and enemy behavior.
+Player speed is identical in every round. Retraction is always exactly 1.5 times player speed. Difficulty changes through time limits, boss patterns, minor-enemy pressure, boundary pressure, and the within-round tension phases below.
 
-| Round | Patron | X handle | Organization | Time | Primary change |
-|---:|---|---|---|---:|---|
-| 1 | Jason Fried | `@jasonfried` | 37signals | 82s | Two readable primaries plus one boundary spark |
-| 2 | Patrick Collison | `@patrickc` | Stripe | 80s | Redirect cadence increases |
-| 3 | Drew Houston | `@drewhouston` | Dropbox | 78s | Mild trail pressure begins |
-| 4 | Jack Dorsey | `@jack` | Block | 76s | Quicker combined redirects |
-| 5 | Brendan Iribe | `@brendaniribe` | Sesame | 74s | Faster boundary pattern |
-| 6 | Matthew Prince | `@eastdakota` | Cloudflare | 72s | Second spark joins the pattern |
-| 7 | Michael Dell | `@MichaelDell` | Dell Technologies | 70s | Higher unclaimed-area pressure |
-| 8 | Tobi Lütke | `@tobi` | Shopify | 68s | Stronger trail-seeking bias |
-| 9 | Peter Steinberger | `@steipete` | OpenClaw | 66s | Multiple combined patterns |
-| 10 | DHH | `@dhh` | Omarchy / 37signals | 65s | Final combination of all patterns |
+| Round | Patron | Time | Interior threats | Sparx | Boss pattern |
+|---:|---|---:|---|---:|---|
+| 1 | Jason Fried | 82s | Boss + 2 minor roamers | 1 | Slow aimed orb |
+| 2 | Patrick Collison | 80s | Boss + 2 minor roamers | 1 | Shallow two-shot fan |
+| 3 | Drew Houston | 78s | Boss + 2 minor roamers | 1 | Four-way cross |
+| 4 | Jack Dorsey | 76s | Boss + 3 minor roamers | 1 | Slow limited-steering orb |
+| 5 | Brendan Iribe | 74s | Boss + 3 minor roamers | 1 | Alternating shallow fans |
+| 6 | Matthew Prince | 72s | Boss + 3 minor roamers | 2 | X burst |
+| 7 | Michael Dell | 70s | Boss + 3 minor roamers | 2 | Aimed orb / fan rotation |
+| 8 | Tobi Lütke | 68s | Boss + 3 minor roamers | 2 | Cross / aimed rotation |
+| 9 | Peter Steinberger | 66s | Boss + 3 minor roamers | 2 | X / steering rotation |
+| 10 | DHH | 65s | Boss + 3 minor roamers | 2 | Curated rotation of all patterns |
 
-No round contains more than two primary enemies or two boundary sparks. Later difficulty comes from readable mixed patterns, redirects, trail bias, and time pressure rather than crowding.
+Round 1 is a real arcade round rather than a passive tutorial: diagonal threats and a slow telegraphed shot are active from the start. Its generous telegraph, cooldown, and projectile cap teach the rule without removing danger. Later rounds add at most one extra minor and one extra Sparx; most difficulty comes from pattern rotation and time pressure, so rounds 8–10 remain demanding but finishable.
 
-Within a round, primary-enemy and spark speeds increase continuously with elapsed-time pressure, capped at 35% above that round's base speed. The timer continues during drawing and retraction. At 20 seconds remaining, the HUD enters a warning state. During the final 10 seconds, one short warning tick plays each second and the existing smooth speed ramp becomes visually apparent without exceeding its cap. Speed resets when a round restarts. Enemy movement must remain readable and must not create an unavoidable collision during the first second after a restart.
+Each round has three pressure phases:
+
+1. **Opening:** the first two seconds are attack-safe so the board is readable; enemies move normally and the boss scheduler then begins.
+2. **Pressure:** after half the timer has elapsed, boss attack cooldown shortens by 15% and enemy redirection becomes 10% more frequent without changing the global movement-speed cap.
+3. **Panic:** at 20 seconds remaining, the HUD warns, Sparx use their Super Sparx behavior, and boss cooldown is 25% shorter than its opening value. During the final 10 seconds one warning tick plays per second.
+
+Boss, minor-enemy, and Sparx movement speeds still use the smooth elapsed-time ramp and never exceed 35% above their round base speed. Attack cooldowns never fall below 1.8 seconds. Speed and attack state reset when a round restarts. All initial placements and pattern schedules are deterministic for a round, and no hazard may create an unavoidable collision during the first two seconds.
 
 ## 8. Visual Design
 
@@ -191,7 +231,7 @@ All UI text uses the available Omarchy monospace stack. The HUD is code-native a
 R## · PATRON NAME    CLAIM ##%    TIME MM:SS    LIFE ◆◆◆
 ```
 
-The top HUD is compact and separated from the board by a one-pixel amber rule. The player is bright white. Active trails, primary enemies, sparks, and claimed edges use distinct amber intensities and shapes, not color alone.
+The top HUD is compact and separated from the board by a one-pixel amber rule. The player is bright white. Active trails, the boss, minor enemies, Sparx, projectiles, and claimed edges use distinct amber intensities and shapes, not color alone.
 
 ### 8.3 Screens
 
@@ -251,8 +291,13 @@ All assets are bundled and addressed by safe relative paths. Missing portrait or
 - Pressing Space during retraction stops at the current point and resumes drawing from there.
 - Multiple release/resume cycles preserve a valid trail history.
 - Full retraction deletes the trail and restores the starting state.
-- Enemy-to-trail, enemy-to-player, and spark-to-player collisions each cost one life exactly once.
-- Flood fill retains the largest unclaimed component and removes any primary enemy enclosed inside a newly claimed component.
+- A boss, minor enemy, Fuse, or projectile touching the player or active trail costs one life exactly once.
+- Flood fill retains the boss-containing unclaimed component and removes minor enemies enclosed inside newly claimed components; the deterministic largest-component fallback is covered separately.
+- Boss and minor-enemy movement supports diagonal headings, remains inside unclaimed territory under large fixed-step catch-up, and cannot tunnel through claimed cells or trails.
+- Every boss pattern obeys its telegraph, cooldown, aim-lock, projectile-cap, and fixed-lifetime contract.
+- Fuse ignition, trail traversal, cancellation, and one-hit behavior are deterministic.
+- Holding Space across a closure preserves draw intent, allows claimed-boundary travel, and starts the next trail on entry into an unclaimed cell without a new Space press or key-repeat event.
+- A blocked post-closure direction does not clear draw intent; changing only the arrow direction continues play.
 - Claimed percentage excludes the fixed border and clears at 95% or more.
 - Losing the third life and retrying restores three lives on the same round.
 - Round 10 clear reaches the ending state.
