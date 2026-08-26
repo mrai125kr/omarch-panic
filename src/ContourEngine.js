@@ -193,6 +193,11 @@ function validationFailure(message) {
   return { ok: false, error: message }
 }
 
+function isValidSegmentIndex(value, segmentCount) {
+  return typeof value === "number" && isFinite(value)
+      && Math.floor(value) === value && value >= 0 && value < segmentCount
+}
+
 function validate(topology) {
   if (!topology || !topology.segments || !topology.cycles
       || !topology.segmentByKey || !topology.portsByVertex)
@@ -207,10 +212,10 @@ function validate(topology) {
     keys[segment.key] = true
     if (topology.segmentByKey[segment.key] !== index)
       return validationFailure("segmentByKey mismatch for: " + segment.key)
-    if (segment.successor < 0 || segment.successor >= segments.length)
-      return validationFailure("missing successor for edge: " + segment.key)
-    if (segment.predecessor < 0 || segment.predecessor >= segments.length)
-      return validationFailure("missing predecessor for edge: " + segment.key)
+    if (!isValidSegmentIndex(segment.successor, segments.length))
+      return validationFailure("invalid successor index for edge: " + segment.key)
+    if (!isValidSegmentIndex(segment.predecessor, segments.length))
+      return validationFailure("invalid predecessor index for edge: " + segment.key)
     if (segments[segment.successor].predecessor !== index)
       return validationFailure("successor inverse mismatch for edge: " + segment.key)
     if (segments[segment.predecessor].successor !== index)
