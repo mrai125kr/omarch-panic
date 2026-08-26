@@ -233,7 +233,9 @@ QtObject {
 
   function _synchronizeElapsedClock(advanceCurrentState) {
     if (!elapsedClock) return
-    const milliseconds = elapsedClock.restartMs()
+    const milliseconds = typeof elapsedClock.restartNs === "function"
+      ? elapsedClock.restartNs() / 1000000
+      : elapsedClock.restartMs()
     if (advanceCurrentState) advance(milliseconds)
   }
 

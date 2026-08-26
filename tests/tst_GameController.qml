@@ -361,6 +361,28 @@ TestCase {
     verify(game._accumulatedMilliseconds < game.fixedStepMilliseconds)
   }
 
+  function test_production_tick_prefers_nanosecond_elapsed_clock() {
+    const game = makeGame()
+    game.startCampaign(); game.beginPlayForTest()
+    clearHazards(game)
+    const fakeClock = Qt.createQmlObject(`
+      import QtQuick
+      QtObject {
+        property int nsCalls: 0
+        property int msCalls: 0
+        function restartNs() { nsCalls++; return 1000000000 }
+        function restartMs() { msCalls++; return 9000 }
+      }
+    `, this)
+    game.elapsedClock = fakeClock
+
+    game._productionTick()
+
+    compare(fakeClock.nsCalls, 1)
+    compare(fakeClock.msCalls, 0)
+    fuzzyCompare(game.secondsRemaining, 179, 0.001)
+  }
+
   function test_hidden_reopen_discards_inactive_clock_baseline() {
     const game = makeGame()
     const fakeClock = statefulClock()

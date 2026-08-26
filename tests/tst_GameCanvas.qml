@@ -72,6 +72,35 @@ TestCase {
     compare(staticCanvas.height, dynamicCanvas.height)
   }
 
+  function test_canvas_layers_use_threaded_render_strategy() {
+    const gameCanvas = createTemporaryObject(subject, this)
+    const staticCanvas = findChild(gameCanvas, "staticCanvas")
+    const dynamicCanvas = findChild(gameCanvas, "dynamicCanvas")
+
+    compare(staticCanvas.renderStrategy, Canvas.Threaded)
+    compare(dynamicCanvas.renderStrategy, Canvas.Threaded)
+  }
+
+  function containsVisibleText(item, pattern) {
+    if (item && item.visible && typeof item.text === "string"
+        && pattern.test(item.text)) return true
+    const children = item && item.children ? item.children : []
+    for (let index = 0; index < children.length; index++)
+      if (containsVisibleText(children[index], pattern)) return true
+    return false
+  }
+
+  function test_live_hud_uses_revealed_percentage_without_claim_copy() {
+    const gameCanvas = createTemporaryObject(subject, null)
+    gameCanvas.controller.claimRatio = 0.42
+    const revealedHud = findChild(gameCanvas, "revealedHud")
+
+    verify(revealedHud !== null)
+    verify(revealedHud.visible)
+    compare(revealedHud.text, "REVEALED 42%")
+    verify(!containsVisibleText(gameCanvas, /^CLAIM(?:ED)? 42%$/))
+  }
+
   function test_static_layer_dirty_predicate_tracks_board_and_claim_ratio() {
     const gameCanvas = createTemporaryObject(subject, this)
     const board = gameCanvas.controller.board

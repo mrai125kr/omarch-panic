@@ -234,9 +234,10 @@ Item {
       color: Theme.primary; font.family: Theme.fontFamily; font.pixelSize: Math.max(12, root.height * 0.026); font.bold: true
     }
     Text {
+      objectName: "revealedHud"
       width: parent.width * 0.20
       horizontalAlignment: Text.AlignHCenter
-      text: "CLAIM " + Math.round(root.controller.claimRatio * 100) + "%"
+      text: "REVEALED " + Math.round(root.controller.claimRatio * 100) + "%"
       color: Theme.primary; font.family: Theme.fontFamily; font.pixelSize: Math.max(12, root.height * 0.026); font.bold: true
     }
     Text {
@@ -284,7 +285,7 @@ Item {
     id: staticCanvas
     objectName: "staticCanvas"
     anchors { left: parent.left; right: parent.right; top: parent.top; bottom: parent.bottom; leftMargin: root.width * 0.095; rightMargin: root.width * 0.095; topMargin: root.playfieldTopMargin; bottomMargin: root.height * 0.09 }
-    renderStrategy: Canvas.Cooperative
+    renderStrategy: Canvas.Threaded
 
     onImageLoaded: {
       root.portraitFailed = false
@@ -373,7 +374,7 @@ Item {
     id: dynamicCanvas
     objectName: "dynamicCanvas"
     anchors { left: parent.left; right: parent.right; top: parent.top; bottom: parent.bottom; leftMargin: root.width * 0.095; rightMargin: root.width * 0.095; topMargin: root.playfieldTopMargin; bottomMargin: root.height * 0.09 }
-    renderStrategy: Canvas.Cooperative
+    renderStrategy: Canvas.Threaded
     z: staticCanvas.z + 1
 
     onPaint: {

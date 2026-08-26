@@ -200,6 +200,7 @@ TestCase {
     screenController = controller
     const screens = createTemporaryObject(screensSubject, this)
     verify(!containsText(screens, /^CLAIMED?\s+\d+%$/))
+    verify(!containsText(screens, /^REVEALED\s+\d+%$/))
     screens.destroy()
     wait(0)
     screenController = null
