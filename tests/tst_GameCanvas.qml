@@ -53,6 +53,31 @@ TestCase {
     fuzzyCompare(position.y, 3, 0.0001)
   }
 
+  function test_static_and_dynamic_canvas_layers_are_distinct() {
+    const gameCanvas = createTemporaryObject(subject, this)
+
+    const staticCanvas = findChild(gameCanvas, "staticCanvas")
+    const dynamicCanvas = findChild(gameCanvas, "dynamicCanvas")
+    verify(staticCanvas !== null)
+    verify(dynamicCanvas !== null)
+    verify(staticCanvas !== dynamicCanvas)
+    compare(staticCanvas.x, dynamicCanvas.x)
+    compare(staticCanvas.y, dynamicCanvas.y)
+    compare(staticCanvas.width, dynamicCanvas.width)
+    compare(staticCanvas.height, dynamicCanvas.height)
+  }
+
+  function test_static_layer_dirty_predicate_tracks_board_and_claim_ratio() {
+    const gameCanvas = createTemporaryObject(subject, this)
+    const board = gameCanvas.controller.board
+
+    verify(!gameCanvas.staticLayerDirty(board, 0, board, 0))
+    verify(gameCanvas.staticLayerDirty(board, 0, {
+      width: board.width, height: board.height, cells: board.cells
+    }, 0))
+    verify(gameCanvas.staticLayerDirty(board, 0, board, 0.01))
+  }
+
   function test_rendered_player_prefers_controller_presentation_position() {
     const canvas = createTemporaryObject(subject, this)
     canvas.controller.presentationPosition = { x: 4.25, y: 1.5 }

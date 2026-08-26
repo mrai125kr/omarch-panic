@@ -8,9 +8,39 @@ TestCase {
   when: windowShown
 
   Component { id: subject; GameController { autoTick: false } }
+  Component { id: productionSubject; GameController { autoTick: true } }
 
   function makeGame() {
     return createTemporaryObject(subject, this)
+  }
+
+  function makeProductionGame() {
+    return createTemporaryObject(productionSubject, this)
+  }
+
+  function test_production_driver_exposes_frame_animation_timing() {
+    const game = makeProductionGame()
+
+    verify(typeof game.tickTimer.frameTime === "number")
+    compare(typeof game.tickTimer.interval, "undefined")
+  }
+
+  function test_production_driver_runs_only_for_live_states() {
+    const game = makeProductionGame()
+    game.showTitle()
+    verify(!game.tickTimer.running)
+
+    game.startCampaign()
+    verify(game.tickTimer.running)
+    game.beginPlaying()
+    verify(game.tickTimer.running)
+    game.pause()
+    verify(!game.tickTimer.running)
+    game.resume()
+    verify(game.tickTimer.running)
+    game._loseLife(true)
+    compare(game.state, "life-lost")
+    verify(game.tickTimer.running)
   }
 
   function statefulClock() {

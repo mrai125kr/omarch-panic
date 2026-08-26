@@ -51,10 +51,9 @@ QtObject {
   signal soundRequested(string name)
   signal closeRequested()
 
-  property Timer tickTimer: Timer {
-    interval: 16
-    repeat: true
-    running: root.autoTick
+  property FrameAnimation tickTimer: FrameAnimation {
+    running: root.autoTick && (root.state === "playing" ||
+      root.state === "round-intro" || root.state === "life-lost")
     onRunningChanged: {
       if (running) root._synchronizeElapsedClock(false)
     }

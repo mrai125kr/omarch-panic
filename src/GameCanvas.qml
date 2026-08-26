@@ -22,9 +22,14 @@ Item {
   property var _unclaimedSpans: []
   property var _boundarySegments: []
 
+  function staticLayerDirty(cachedBoard, cachedClaimRatio, nextBoard, nextClaimRatio) {
+    return cachedBoard !== nextBoard || cachedClaimRatio !== nextClaimRatio
+  }
+
   function ensureTopology(boardValue) {
     if (!boardValue) return
-    if (_cachedBoard === boardValue && _cachedClaimRatio === controller.claimRatio) return
+    if (!staticLayerDirty(_cachedBoard, _cachedClaimRatio,
+        boardValue, controller.claimRatio)) return
     const claimedSpans = []
     const unclaimedSpans = []
     const boundarySegments = []
@@ -85,11 +90,21 @@ Item {
     portraitFailed = false
     if (!portraitSource) {
       loadedPortrait = ""
-      canvas.requestPaint()
+      staticCanvas.requestPaint()
       return
     }
     loadedPortrait = portraitSource
-    canvas.loadImage(loadedPortrait)
+    staticCanvas.loadImage(loadedPortrait)
+  }
+
+  function requestThemePaints() {
+    staticCanvas.requestPaint()
+    dynamicCanvas.requestPaint()
+  }
+
+  onBoardChanged: {
+    staticCanvas.requestPaint()
+    dynamicCanvas.requestPaint()
   }
 
   onPortraitSourceChanged: loadPortrait()
@@ -99,19 +114,22 @@ Item {
     target: root.controller
     function onFrameChanged() {
       root._frameRevision++
-      canvas.requestPaint()
+      if (root.staticLayerDirty(root._cachedBoard, root._cachedClaimRatio,
+          root.board, root.controller.claimRatio))
+        staticCanvas.requestPaint()
+      dynamicCanvas.requestPaint()
     }
   }
 
   Connections {
     target: Theme
-    function onBackgroundChanged() { canvas.requestPaint() }
-    function onPrimaryChanged() { canvas.requestPaint() }
-    function onSignalChanged() { canvas.requestPaint() }
-    function onUrgentChanged() { canvas.requestPaint() }
-    function onMutedChanged() { canvas.requestPaint() }
-    function onBorderChanged() { canvas.requestPaint() }
-    function onTextureChanged() { canvas.requestPaint() }
+    function onBackgroundChanged() { root.requestThemePaints() }
+    function onPrimaryChanged() { root.requestThemePaints() }
+    function onSignalChanged() { root.requestThemePaints() }
+    function onUrgentChanged() { root.requestThemePaints() }
+    function onMutedChanged() { root.requestThemePaints() }
+    function onBorderChanged() { root.requestThemePaints() }
+    function onTextureChanged() { root.requestThemePaints() }
   }
 
   Rectangle {
@@ -179,7 +197,8 @@ Item {
   }
 
   Canvas {
-    id: canvas
+    id: staticCanvas
+    objectName: "staticCanvas"
     anchors { left: parent.left; right: parent.right; top: parent.top; bottom: parent.bottom; leftMargin: root.width * 0.095; rightMargin: root.width * 0.095; topMargin: root.height * 0.085; bottomMargin: root.height * 0.09 }
     renderStrategy: Canvas.Cooperative
 
@@ -211,7 +230,7 @@ Item {
         context.rect(claimedSpan[0] * cellWidth, claimedSpan[1] * cellHeight, claimedSpan[2] * cellWidth + 0.5, cellHeight + 0.5)
       }
       context.clip()
-      if (root.loadedPortrait && canvas.isImageLoaded(root.loadedPortrait)) {
+      if (root.loadedPortrait && staticCanvas.isImageLoaded(root.loadedPortrait)) {
         context.globalAlpha = 0.76
         context.drawImage(root.loadedPortrait, 0, 0, width, height)
         context.globalAlpha = 0.12
@@ -223,7 +242,7 @@ Item {
           context.fillRect(0, scan, width, 1)
         context.globalAlpha = 1
       } else {
-        if (root.loadedPortrait && canvas.isImageError(root.loadedPortrait)) root.portraitFailed = true
+        if (root.loadedPortrait && staticCanvas.isImageError(root.loadedPortrait)) root.portraitFailed = true
         context.fillStyle = Theme.texture
         context.fillRect(0, 0, width, height)
         context.fillStyle = Theme.primary
@@ -262,6 +281,25 @@ Item {
         context.lineTo(segment[2] * cellWidth, segment[3] * cellHeight)
       }
       context.stroke()
+      context.restore()
+    }
+  }
+
+  Canvas {
+    id: dynamicCanvas
+    objectName: "dynamicCanvas"
+    anchors { left: parent.left; right: parent.right; top: parent.top; bottom: parent.bottom; leftMargin: root.width * 0.095; rightMargin: root.width * 0.095; topMargin: root.height * 0.085; bottomMargin: root.height * 0.09 }
+    renderStrategy: Canvas.Cooperative
+    z: staticCanvas.z + 1
+
+    onPaint: {
+      const context = getContext("2d")
+      const boardValue = root.board
+      context.clearRect(0, 0, width, height)
+      if (!boardValue) return
+      context.save()
+      const cellWidth = width / boardValue.width
+      const cellHeight = height / boardValue.height
 
       const retracting = boardValue.mode === "retracting"
       context.fillStyle = retracting ? Theme.signal : Theme.primary
@@ -391,7 +429,7 @@ Item {
     id: playerAvatarFrame
     objectName: "playerAvatarFrame"
     property url avatarSource: Qt.resolvedUrl("../assets/portraits/dhh.png")
-    width: root.board ? canvas.width / Math.max(1, root.board.width) * root.playerVisualCells : 0
+    width: root.board ? dynamicCanvas.width / Math.max(1, root.board.width) * root.playerVisualCells : 0
     height: width
     radius: width / 2
     clip: true
@@ -400,18 +438,18 @@ Item {
       || (root.controller.activeEffects && root.controller.activeEffects.playerSlowMs > 0))
       ? Theme.urgent : Theme.signal
     visible: !!root.board
-    z: canvas.z + 1
+    z: dynamicCanvas.z + 1
     x: {
       const revision = root._frameRevision
-      if (!root.board) return canvas.x
+      if (!root.board) return dynamicCanvas.x
       const position = root.renderedPlayer(root.board)
-      return canvas.x + (position.x + 0.5) * canvas.width / root.board.width - width / 2
+      return dynamicCanvas.x + (position.x + 0.5) * dynamicCanvas.width / root.board.width - width / 2
     }
     y: {
       const revision = root._frameRevision
-      if (!root.board) return canvas.y
+      if (!root.board) return dynamicCanvas.y
       const position = root.renderedPlayer(root.board)
-      return canvas.y + (position.y + 0.5) * canvas.height / root.board.height - height / 2
+      return dynamicCanvas.y + (position.y + 0.5) * dynamicCanvas.height / root.board.height - height / 2
     }
 
     Image {
@@ -425,7 +463,7 @@ Item {
     objectName: "gameplayBioPanel"
     anchors {
       horizontalCenter: parent.horizontalCenter
-      top: canvas.bottom
+      top: dynamicCanvas.bottom
       bottom: parent.bottom
       topMargin: root.height * 0.006
       bottomMargin: root.height * 0.010
