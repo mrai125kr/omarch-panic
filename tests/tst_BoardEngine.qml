@@ -273,7 +273,7 @@ TestCase {
   }
 
   function test_final_connector_release_repress_and_retraction_matrix() {
-    const progressValues = [0, 0.0001, 0.5, 0.9999]
+    const progressValues = [0, 0.0001, 0.5, 0.9999, 1]
     for (let index = 0; index < progressValues.length; index++) {
       const progress = progressValues[index]
       const board = finalConnectorBoard(progress)
@@ -287,8 +287,25 @@ TestCase {
       fuzzyCompare(before.x - reversed.x, expectedReverse, 0.000001)
       BoardEngine.pressSpace(board)
       verifySamePoint(BoardEngine.playerPosition(board), reversed)
-      BoardEngine.advancePlayer(board, 1, 0, expectedReverse)
+      const resumed = BoardEngine.advancePlayer(board, 1, 0, expectedReverse)
+      compare(resumed.closed, progress === 1)
       verifySamePoint(BoardEngine.playerPosition(board), before)
+      const seen = ({})
+      for (let trailIndex = 0; trailIndex < board.trail.length; trailIndex++) {
+        const key = board.trail[trailIndex].x + "," + board.trail[trailIndex].y
+        verify(!seen[key])
+        seen[key] = true
+      }
+
+      BoardEngine.releaseSpace(board)
+      BoardEngine.advanceRetraction(board, 20)
+      compare(board.mode, "boundary")
+      compare(board.boundary.segmentIndex, board.originBoundary.segmentIndex)
+      fuzzyCompare(board.boundary.offset, board.originBoundary.offset, 0.000001)
+      const restored = board.contour.segments[board.boundary.segmentIndex]
+      compare(restored.key, board.originBoundary.edgeKey)
+      compare(restored.startPort, board.originBoundary.portFrom)
+      compare(restored.endPort, board.originBoundary.portTo)
     }
   }
 

@@ -248,7 +248,7 @@ function pressSpace(board) {
 }
 
 function releaseSpace(board) {
-  if (board.mode === "drawing") {
+  if (board.mode === "drawing" || board.mode === "closing") {
     board.mode = board.connector || board.trail.length > 0 || board.motion
       ? "retracting" : "boundary"
   }
