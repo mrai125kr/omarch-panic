@@ -58,6 +58,7 @@ TestCase {
       { tag: "cross", profile: "cross", count: 4, shape: "cardinal" },
       { tag: "homing", profile: "homing", count: 1, shape: "homing" },
       { tag: "slow-field", profile: "slow-field", count: 1, shape: "field" },
+      { tag: "spread-slow", profile: "spread-slow", count: 2, shape: "spread" },
       { tag: "x-burst", profile: "x-burst", count: 4, shape: "diagonal" },
       { tag: "spawn-aimed", profile: "spawn-aimed", count: 1, shape: "aimed" },
       { tag: "cross-aimed", profile: "cross-aimed", count: 4, shape: "cardinal" },
@@ -73,6 +74,15 @@ TestCase {
     const result = GalsPanicEngine.advance(board, stage, stage.attackIntervalMs, { x: 0, y: 12 })
     compare(result.emitted, data.count)
     compare(stage.projectiles.length, data.count)
+    const expectedKinds = {
+      "aimed": "aimed", "spread": "spread", "cross": "cross",
+      "homing": "homing", "slow-field": "slow-field",
+      "spread-slow": "spread", "x-burst": "x",
+      "spawn-aimed": "aimed", "cross-aimed": "cross",
+      "x-homing": "x", "rotation": "aimed"
+    }
+    for (let kindIndex = 0; kindIndex < stage.projectiles.length; kindIndex++)
+      compare(stage.projectiles[kindIndex].kind, expectedKinds[data.profile])
     if (data.shape === "aimed") {
       verify(stage.projectiles[0].vx < 0)
       fuzzyCompare(stage.projectiles[0].speed, 9, 0.001)
@@ -88,7 +98,6 @@ TestCase {
     } else if (data.shape === "homing") {
       fuzzyCompare(stage.projectiles[0].turnRate, 0.65, 0.001)
     } else if (data.shape === "field") {
-      compare(stage.projectiles[0].kind, "slow-field")
       fuzzyCompare(stage.projectiles[0].radius, 2.5, 0.001)
     }
     compare(stage.minors.length, initialMinors + (data.profile === "spawn-aimed" ? 1 : 0))
@@ -102,6 +111,66 @@ TestCase {
     verify(result.emitted > 0)
     verify(stage.projectiles[0].vx < 0)
     verify(stage.projectiles[0].ttlMs > 0)
+  }
+
+  function test_telegraph_reports_actual_next_kind_and_clears_at_emission() {
+    const board = BoardEngine.createBoard(40, 24, 0, 12)
+    const stage = GalsPanicEngine.createStage(board, roundFixture("rotation"))
+    stage.minors = []
+    stage.boss.speed = 0
+    stage.attackSequence = 3
+
+    const started = GalsPanicEngine.advance(board, stage,
+      stage.attackIntervalMs - 650, { x: 3, y: 11 })
+    verify(started.telegraphed)
+    compare(started.emitted, 0)
+    compare(stage.telegraphTarget.x, 3)
+    compare(stage.telegraphTarget.y, 11)
+    compare(stage.telegraphKind, "x")
+
+    const waiting = GalsPanicEngine.advance(board, stage, 649, { x: 30, y: 2 })
+    verify(!waiting.telegraphed)
+    compare(waiting.emitted, 0)
+    compare(stage.telegraphTarget.x, 3)
+    compare(stage.telegraphKind, "x")
+
+    const launched = GalsPanicEngine.advance(board, stage, 1, { x: 30, y: 2 })
+    compare(launched.emitted, 4)
+    compare(stage.projectiles[0].kind, "x")
+    compare(stage.telegraphTarget, null)
+    compare(stage.telegraphKind, "")
+  }
+
+  function test_mixed_profiles_retain_each_emitted_projectile_kind_data() {
+    return [
+      { tag: "cross-aimed", profile: "cross-aimed", kinds: "cross,aimed" },
+      { tag: "x-homing", profile: "x-homing", kinds: "x,homing" },
+      { tag: "spread-slow", profile: "spread-slow", kinds: "spread,slow-field" },
+      { tag: "rotation", profile: "rotation", kinds: "aimed,spread,cross,x,homing" }
+    ]
+  }
+
+  function test_mixed_profiles_retain_each_emitted_projectile_kind(data) {
+    const board = BoardEngine.createBoard(40, 24, 0, 12)
+    const stage = GalsPanicEngine.createStage(board, roundFixture(data.profile))
+    stage.minors = []
+    stage.boss.speed = 0
+    const actual = []
+    const expected = data.kinds.split(",")
+    for (let index = 0; index < expected.length; index++) {
+      const warning = GalsPanicEngine.advance(board, stage,
+        stage.attackIntervalMs - 650, { x: 0, y: 12 })
+      verify(warning.telegraphed)
+      compare(warning.emitted, 0)
+      compare(stage.telegraphKind, expected[index])
+      GalsPanicEngine.advance(board, stage, 650, { x: 39, y: 12 })
+      verify(stage.projectiles.length > 0)
+      actual.push(stage.projectiles[0].kind)
+      for (let shotIndex = 1; shotIndex < stage.projectiles.length; shotIndex++)
+        compare(stage.projectiles[shotIndex].kind, stage.projectiles[0].kind)
+      stage.projectiles = []
+    }
+    compare(actual.join(","), data.kinds)
   }
 
   function test_projectile_trail_contact_reports_one_hit() {

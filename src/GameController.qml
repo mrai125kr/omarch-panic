@@ -28,6 +28,14 @@ QtObject {
   readonly property var projectiles: stage ? stage.projectiles : []
   readonly property var fieldItem: stage ? stage.item : null
   readonly property var activeEffects: stage ? stage.effects : ({})
+  readonly property var telegraphTarget: {
+    const revision = _stageRevision
+    return stage ? stage.telegraphTarget : null
+  }
+  readonly property string telegraphKind: {
+    const revision = _stageRevision
+    return stage ? stage.telegraphKind : ""
+  }
 
   readonly property real fixedStepMilliseconds: 1000 / 60
   readonly property int maximumCatchUpSteps: 5
@@ -46,6 +54,7 @@ QtObject {
   property var _presentationPreviousPosition: null
   property var _presentationCurrentPosition: null
   property var presentationPosition: null
+  property int _stageRevision: 0
 
   signal frameChanged()
   signal soundRequested(string name)
@@ -290,6 +299,8 @@ QtObject {
 
     const hazards = GalsPanicEngine.advance(board, stage, milliseconds,
       BoardEngine.playerPosition(board))
+    _stageRevision++
+    if (hazards.telegraphed) soundRequested("attack")
     if (hazards.emitted > 0) soundRequested("attack")
     if (hazards.hit) _loseLife(false)
     else if (hazards.status === "player-slow")

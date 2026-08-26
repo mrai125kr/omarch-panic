@@ -37,6 +37,8 @@ TestCase {
         property var projectiles: []
         property var fieldItem: null
         property var activeEffects: ({})
+        property var telegraphTarget: null
+        property string telegraphKind: ""
         signal frameChanged()
       }
     }
@@ -124,5 +126,52 @@ TestCase {
     }
     gameCanvas.controller.frameChanged()
     tryVerify(function() { return avatar.x > initialX })
+  }
+
+  function test_projectile_visual_depends_only_on_shot_kind() {
+    const canvas = createTemporaryObject(subject, this)
+    const expected = {
+      "aimed": "arrow", "spread": "spread", "cross": "cross",
+      "homing": "homing", "slow-field": "field", "x": "x"
+    }
+    const kinds = Object.keys(expected)
+    for (let index = 0; index < kinds.length; index++) {
+      const kind = kinds[index]
+      compare(canvas.projectileVisual({ kind: kind }), expected[kind])
+      canvas.controller.round = {
+        bossProfile: kind === "cross" ? "spread" : "cross",
+        name: "TEST", organization: "ORG", bio: "BIO", portrait: ""
+      }
+      compare(canvas.projectileVisual({ kind: kind }), expected[kind])
+    }
+  }
+
+  function test_effect_hud_text_lists_active_timers_and_omits_inactive() {
+    const canvas = createTemporaryObject(subject, this)
+    const text = canvas.effectHudText({
+      enemySlowMs: 1250, enemyFreezeMs: 0, playerSpeedMs: 3999, playerSlowMs: 1
+    })
+    verify(text.includes("ENEMY SLOW 1.3s"))
+    verify(!text.includes("FREEZE"))
+    verify(text.includes("SPEED 4.0s"))
+    verify(text.includes("PLAYER SLOW 0.1s"))
+    compare(canvas.effectHudText({
+      enemySlowMs: 0, enemyFreezeMs: 0, playerSpeedMs: 0, playerSlowMs: 0
+    }), "")
+  }
+
+  function test_telegraph_presentation_consumes_controller_target_and_kind() {
+    const canvas = createTemporaryObject(subject, this)
+    canvas.controller.telegraphTarget = { x: 4, y: 2 }
+    canvas.controller.telegraphKind = "slow-field"
+
+    const presentation = canvas.telegraphPresentation(
+      canvas.controller.telegraphTarget, canvas.controller.telegraphKind, 7)
+
+    compare(presentation.x, 4)
+    compare(presentation.y, 2)
+    compare(presentation.label, "SLOW FIELD")
+    verify(presentation.pulse >= 0 && presentation.pulse <= 1)
+    compare(canvas.telegraphPresentation(null, "aimed", 7), null)
   }
 }

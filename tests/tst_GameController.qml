@@ -537,6 +537,26 @@ TestCase {
     compare(soundSpy.signalArguments[0][0], "attack")
   }
 
+  function test_telegraph_requests_attack_audio_before_projectile_launch() {
+    const game = makeGame()
+    const soundSpy = Qt.createQmlObject(
+      'import QtTest; SignalSpy { signalName: "soundRequested" }', this)
+    soundSpy.target = game
+    game.startRound(7); game.beginPlayForTest()
+    game.stage.minors = []
+    game.stage.projectiles = []
+    game.stage.boss.speed = 0
+    game.stage.attackElapsedMs = game.stage.attackIntervalMs - 650
+
+    game.advance(17)
+
+    compare(game.projectiles.length, 0)
+    verify(game.telegraphTarget !== null)
+    compare(game.telegraphKind, "cross")
+    compare(soundSpy.count, 1)
+    compare(soundSpy.signalArguments[0][0], "attack")
+  }
+
   function test_captured_item_effect_requests_item_audio() {
     const game = makeGame()
     const soundSpy = Qt.createQmlObject(

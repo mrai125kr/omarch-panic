@@ -14,7 +14,7 @@ var rounds = [
 ]
 
 var minorEnemyCounts = [2, 2, 2, 3, 3, 3, 3, 4, 4, 4]
-var bossProfiles = ["aimed", "spread", "cross", "homing", "slow-field",
+var bossProfiles = ["aimed", "spread", "cross", "homing", "spread-slow",
   "x-burst", "spawn-aimed", "cross-aimed", "x-homing", "rotation"]
 var bossSpeeds = [7.0, 7.3, 7.6, 7.9, 8.2, 8.5, 8.8, 9.1, 9.4, 9.7]
 var minorSpeeds = [7.8, 8.0, 8.2, 8.4, 8.6, 8.8, 9.0, 9.2, 9.4, 9.6]

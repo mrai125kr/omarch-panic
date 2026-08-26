@@ -25,7 +25,7 @@ TestCase {
 
   function test_gals_panic_stage_contract() {
     const expectedMinors = [2, 2, 2, 3, 3, 3, 3, 4, 4, 4]
-    const expectedProfiles = ["aimed", "spread", "cross", "homing", "slow-field",
+    const expectedProfiles = ["aimed", "spread", "cross", "homing", "spread-slow",
       "x-burst", "spawn-aimed", "cross-aimed", "x-homing", "rotation"]
     for (let index = 0; index < RoundData.count(); index++) {
       const round = RoundData.at(index)

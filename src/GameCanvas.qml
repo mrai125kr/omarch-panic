@@ -86,6 +86,36 @@ Item {
       endpoint: renderedPlayer(boardValue)
     }
   }
+  function projectileVisual(shot) {
+    const visuals = {
+      "aimed": "arrow", "spread": "spread", "cross": "cross",
+      "homing": "homing", "slow-field": "field", "x": "x"
+    }
+    return visuals[shot && shot.kind] || "arrow"
+  }
+  function effectHudText(effects) {
+    const values = effects || ({})
+    const entries = [
+      ["ENEMY SLOW", values.enemySlowMs], ["FREEZE", values.enemyFreezeMs],
+      ["SPEED", values.playerSpeedMs], ["PLAYER SLOW", values.playerSlowMs]
+    ]
+    const labels = []
+    for (let index = 0; index < entries.length; index++) {
+      const milliseconds = Number(entries[index][1]) || 0
+      if (milliseconds > 0)
+        labels.push(entries[index][0] + " " + Math.max(0.1, milliseconds / 1000).toFixed(1) + "s")
+    }
+    return labels.join("  ·  ")
+  }
+  function telegraphPresentation(target, kind, revision) {
+    if (!target || !kind) return null
+    return {
+      x: target.x,
+      y: target.y,
+      label: String(kind).replace(/-/g, " ").toUpperCase(),
+      pulse: 0.55 + 0.45 * Math.sin(Number(revision || 0) * 0.35)
+    }
+  }
   function loadPortrait() {
     portraitFailed = false
     if (!portraitSource) {
@@ -135,6 +165,23 @@ Item {
   Rectangle {
     anchors.fill: parent
     color: Theme.background
+  }
+
+  Text {
+    id: effectHud
+    anchors { horizontalCenter: parent.horizontalCenter; top: hud.bottom; topMargin: root.height * 0.008 }
+    z: dynamicCanvas.z + 2
+    text: {
+      const revision = root._frameRevision
+      return root.effectHudText(root.controller ? root.controller.activeEffects : null)
+    }
+    visible: text.length > 0
+    color: Theme.signal
+    style: Text.Outline
+    styleColor: Theme.background
+    font.family: Theme.fontFamily
+    font.pixelSize: Math.max(10, root.height * 0.019)
+    font.bold: true
   }
 
   Row {
@@ -370,32 +417,73 @@ Item {
         context.stroke()
       }
 
+      const telegraph = root.telegraphPresentation(root.controller.telegraphTarget,
+        root.controller.telegraphKind, root._frameRevision)
+      if (telegraph) {
+        const targetX = (telegraph.x + 0.5) * cellWidth
+        const targetY = (telegraph.y + 0.5) * cellHeight
+        const radius = Math.max(9, Math.min(cellWidth, cellHeight) * (1.2 + telegraph.pulse * 0.7))
+        context.save()
+        context.globalAlpha = 0.62 + telegraph.pulse * 0.30
+        context.strokeStyle = Theme.urgent
+        context.fillStyle = Theme.urgent
+        context.lineWidth = Math.max(2, radius * 0.12)
+        context.setLineDash([radius * 0.35, radius * 0.24])
+        if (boss) {
+          context.beginPath()
+          context.moveTo((boss.x + 0.5) * cellWidth, (boss.y + 0.5) * cellHeight)
+          context.lineTo(targetX, targetY)
+          context.stroke()
+        }
+        context.beginPath()
+        context.arc(targetX, targetY, radius, 0, Math.PI * 2)
+        context.stroke()
+        context.setLineDash([])
+        context.beginPath()
+        context.moveTo(targetX - radius * 1.25, targetY)
+        context.lineTo(targetX + radius * 1.25, targetY)
+        context.moveTo(targetX, targetY - radius * 1.25)
+        context.lineTo(targetX, targetY + radius * 1.25)
+        context.stroke()
+        context.textAlign = "center"
+        context.textBaseline = "bottom"
+        context.font = "bold " + Math.max(10, Math.floor(radius * 0.72)) + "px " + Theme.fontFamily
+        context.fillText(telegraph.label, targetX, targetY - radius * 1.45)
+        context.restore()
+      }
+
       const projectiles = root.controller.projectiles || []
-      const profile = root.controller.round ? root.controller.round.bossProfile : ""
       for (let projectileIndex = 0; projectileIndex < projectiles.length; projectileIndex++) {
         const shot = projectiles[projectileIndex]
+        const visual = root.projectileVisual(shot)
         const shotX = (shot.x + 0.5) * cellWidth
         const shotY = (shot.y + 0.5) * cellHeight
         const shotRadius = Math.max(3, Math.min(cellWidth, cellHeight) * 0.52)
         context.fillStyle = Theme.urgent
         context.strokeStyle = Theme.urgent
         context.lineWidth = Math.max(1, shotRadius * 0.22)
-        if (shot.kind === "slow-field") {
+        if (visual === "field") {
           const fieldRadius = Math.max(shotRadius * 2, (shot.radius || 2.5) * Math.min(cellWidth, cellHeight))
           context.globalAlpha = 0.24
           context.beginPath(); context.arc(shotX, shotY, fieldRadius, 0, Math.PI * 2); context.fill()
           context.globalAlpha = 1
           context.beginPath(); context.arc(shotX, shotY, fieldRadius, 0, Math.PI * 2); context.stroke()
-        } else if (profile === "cross" || profile === "cross-aimed") {
-          context.fillRect(shotX - shotRadius, shotY - shotRadius,
-            shotRadius * 2, shotRadius * 2)
-        } else if (profile === "x-burst" || profile === "x-homing") {
+        } else if (visual === "cross") {
+          context.fillRect(shotX - shotRadius * 0.35, shotY - shotRadius,
+            shotRadius * 0.7, shotRadius * 2)
+          context.fillRect(shotX - shotRadius, shotY - shotRadius * 0.35,
+            shotRadius * 2, shotRadius * 0.7)
+        } else if (visual === "x") {
           polygon(shotX, shotY, shotRadius * 1.25, 4, Math.PI / 4)
           context.fill()
+        } else if (visual === "homing") {
+          polygon(shotX, shotY, shotRadius * 1.25, 6, root._frameRevision * 0.08)
+          context.stroke()
+          context.beginPath(); context.arc(shotX, shotY, shotRadius * 0.42, 0, Math.PI * 2); context.fill()
         } else {
           const heading = Math.atan2(shot.vy || 0, shot.vx || 1)
           polygon(shotX, shotY, shotRadius * 1.35,
-            profile === "spread" ? 4 : 3, heading)
+            visual === "spread" ? 4 : 3, heading)
           context.fill()
         }
       }

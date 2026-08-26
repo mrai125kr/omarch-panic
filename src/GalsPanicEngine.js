@@ -75,6 +75,7 @@ function createStage(board, round) {
     itemSequence: 0,
     attackSequence: 0,
     telegraphTarget: null,
+    telegraphKind: "",
     minorCap: round.minorEnemies + 2,
     minorSpeed: round.minorSpeed,
     profile: round.bossProfile,
@@ -115,8 +116,8 @@ function aimFrom(boss, target) {
   return normalize(target.x - boss.x, target.y - boss.y)
 }
 
-function emitAimed(stage, target, speed, ttlMs, turnRate) {
-  stage.projectiles.push(projectile("projectile", stage.boss,
+function emitAimed(stage, target, speed, ttlMs, turnRate, kind) {
+  stage.projectiles.push(projectile(kind || "aimed", stage.boss,
     aimFrom(stage.boss, target), speed, ttlMs, turnRate || 0, 0))
   return 1
 }
@@ -124,21 +125,21 @@ function emitAimed(stage, target, speed, ttlMs, turnRate) {
 function emitSpread(stage, target) {
   var aim = aimFrom(stage.boss, target)
   var angle = 12 * Math.PI / 180
-  stage.projectiles.push(projectile("projectile", stage.boss, rotated(aim, -angle), 8.5, 6000, 0, 0))
-  stage.projectiles.push(projectile("projectile", stage.boss, rotated(aim, angle), 8.5, 6000, 0, 0))
+  stage.projectiles.push(projectile("spread", stage.boss, rotated(aim, -angle), 8.5, 6000, 0, 0))
+  stage.projectiles.push(projectile("spread", stage.boss, rotated(aim, angle), 8.5, 6000, 0, 0))
   return 2
 }
 
-function emitDirections(stage, directions, speed, ttlMs) {
+function emitDirections(stage, directions, speed, ttlMs, kind) {
   for (var index = 0; index < directions.length; index++)
-    stage.projectiles.push(projectile("projectile", stage.boss, directions[index], speed, ttlMs, 0, 0))
+    stage.projectiles.push(projectile(kind, stage.boss, directions[index], speed, ttlMs, 0, 0))
   return directions.length
 }
 
 function emitCross(stage) {
   return emitDirections(stage, [
     { x: 1, y: 0 }, { x: -1, y: 0 }, { x: 0, y: 1 }, { x: 0, y: -1 }
-  ], 8, 6500)
+  ], 8, 6500, "cross")
 }
 
 function emitX(stage) {
@@ -146,7 +147,7 @@ function emitX(stage) {
   return emitDirections(stage, [
     { x: diagonalValue, y: diagonalValue }, { x: diagonalValue, y: -diagonalValue },
     { x: -diagonalValue, y: diagonalValue }, { x: -diagonalValue, y: -diagonalValue }
-  ], 8.5, 6500)
+  ], 8.5, 6500, "x")
 }
 
 function spawnMinor(board, stage) {
@@ -156,53 +157,69 @@ function spawnMinor(board, stage) {
     stage.minorSpeed, seed, stage.minors.length + stage.attackSequence + 1))
 }
 
+function attackKind(profile, sequence) {
+  if (profile === "aimed" || profile === "spawn-aimed") return "aimed"
+  if (profile === "spread") return "spread"
+  if (profile === "cross") return "cross"
+  if (profile === "homing") return "homing"
+  if (profile === "slow-field") return "slow-field"
+  if (profile === "spread-slow") return sequence % 2 === 0 ? "spread" : "slow-field"
+  if (profile === "x-burst") return "x"
+  if (profile === "cross-aimed") return sequence % 2 === 0 ? "cross" : "aimed"
+  if (profile === "x-homing") return sequence % 2 === 0 ? "x" : "homing"
+  if (profile === "rotation") {
+    var kinds = ["aimed", "spread", "cross", "x", "homing"]
+    return kinds[sequence % kinds.length]
+  }
+  return ""
+}
+
 function emitAttack(board, stage, target) {
   if (!stage.boss) return 0
   var sequence = stage.attackSequence++
   var profile = stage.profile
-  if (profile === "aimed") return emitAimed(stage, target, 9, 6000, 0)
-  if (profile === "spread") return emitSpread(stage, target)
-  if (profile === "cross") return emitCross(stage)
-  if (profile === "homing") return emitAimed(stage, target, 7.5, 7000, 0.65)
-  if (profile === "slow-field") {
+  var kind = attackKind(profile, sequence)
+  if (profile === "spawn-aimed") spawnMinor(board, stage)
+  if (kind === "aimed") return emitAimed(stage, target, 9, 6000, 0, "aimed")
+  if (kind === "spread") return emitSpread(stage, target)
+  if (kind === "cross") return emitCross(stage)
+  if (kind === "homing") return emitAimed(stage, target, 7.5, 7000, 0.65, "homing")
+  if (kind === "slow-field") {
     stage.projectiles.push(projectile("slow-field", stage.boss,
       aimFrom(stage.boss, target), 5, 3500, 0, 2.5))
     return 1
   }
-  if (profile === "x-burst") return emitX(stage)
-  if (profile === "spawn-aimed") {
-    spawnMinor(board, stage)
-    return emitAimed(stage, target, 9, 6000, 0)
-  }
-  if (profile === "cross-aimed")
-    return sequence % 2 === 0 ? emitCross(stage) : emitAimed(stage, target, 9, 6000, 0)
-  if (profile === "x-homing")
-    return sequence % 2 === 0 ? emitX(stage) : emitAimed(stage, target, 7.5, 7000, 0.65)
-  if (profile === "rotation") {
-    var rotation = sequence % 5
-    if (rotation === 0) return emitAimed(stage, target, 9, 6000, 0)
-    if (rotation === 1) return emitSpread(stage, target)
-    if (rotation === 2) return emitCross(stage)
-    if (rotation === 3) return emitX(stage)
-    return emitAimed(stage, target, 7.5, 7000, 0.65)
-  }
+  if (kind === "x") return emitX(stage)
   return 0
 }
 
 function updateAttack(board, stage, previousElapsed, playerPosition) {
   var emitted = 0
+  var telegraphed = false
+  if (!stage.boss) {
+    stage.telegraphTarget = null
+    stage.telegraphKind = ""
+    return { emitted: emitted, telegraphed: telegraphed }
+  }
   var telegraphAt = Math.max(0, stage.attackIntervalMs - 650)
-  if (!stage.telegraphTarget && previousElapsed <= telegraphAt && stage.attackElapsedMs >= telegraphAt)
+  if (!stage.telegraphTarget && previousElapsed <= telegraphAt && stage.attackElapsedMs >= telegraphAt) {
     stage.telegraphTarget = { x: playerPosition.x, y: playerPosition.y }
+    stage.telegraphKind = attackKind(stage.profile, stage.attackSequence)
+    telegraphed = true
+  }
   while (stage.attackElapsedMs >= stage.attackIntervalMs) {
     var target = stage.telegraphTarget || { x: playerPosition.x, y: playerPosition.y }
     emitted += emitAttack(board, stage, target)
     stage.attackElapsedMs -= stage.attackIntervalMs
     stage.telegraphTarget = null
-    if (stage.attackElapsedMs >= telegraphAt)
+    stage.telegraphKind = ""
+    if (stage.attackElapsedMs >= telegraphAt) {
       stage.telegraphTarget = { x: playerPosition.x, y: playerPosition.y }
+      stage.telegraphKind = attackKind(stage.profile, stage.attackSequence)
+      telegraphed = true
+    }
   }
-  return emitted
+  return { emitted: emitted, telegraphed: telegraphed }
 }
 
 function spawnItem(board, stage) {
@@ -385,7 +402,7 @@ function advance(board, stage, dtMs, playerPosition) {
   var projectileResult = reason ? { reason: "", status: "" }
     : advanceProjectiles(board, stage, dtMs, playerPosition)
   if (!reason) reason = projectileResult.reason
-  var emitted = updateAttack(board, stage, previousAttackElapsed, playerPosition)
+  var attackResult = updateAttack(board, stage, previousAttackElapsed, playerPosition)
   updateItems(board, stage)
   effects.enemySlowMs = Math.max(0, effects.enemySlowMs - dtMs)
   effects.enemyFreezeMs = Math.max(0, effects.enemyFreezeMs - dtMs)
@@ -395,7 +412,8 @@ function advance(board, stage, dtMs, playerPosition) {
   return {
     hit: reason.length > 0,
     reason: reason,
-    emitted: emitted,
+    emitted: attackResult.emitted,
+    telegraphed: attackResult.telegraphed,
     sound: reason ? "hit" : "",
     status: reason ? "hit" : (projectileResult.status || "running")
   }
