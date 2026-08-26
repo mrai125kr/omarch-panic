@@ -18,6 +18,9 @@ Live captures:
 - `/tmp/omarch-panic-qa-16x10-gameplay-claimed-final.png` — enabled-overlay Round 1 gameplay at 1200×750
 - `/tmp/omarch-panic-qa-mask-harness-16x9.png` — installed-renderer Round 1 mask inspection at 1280×720 and 16% claimed
 - `/tmp/omarch-panic-qa-mask-harness-16x10.png` — installed-renderer Round 1 mask inspection at 1200×750 and 16% claimed
+- `/tmp/omarch-panic-task6-production-frame-current.png` — installed 1200×750 Round 1 with DHH, boss, both minors, projectile, and HUD
+- `/tmp/omarch-panic-task6-production-trail-frame.png` — accepted installed 1200×750 release frame with DHH following the active trail; source for the revised `preview.webp`
+- `/tmp/omarch-panic-task6-auto-intro-fixed.png` — installed automatic-intro and elapsed-clock regression capture
 
 The live desktop was 1920×1080. Each full-output capture was normalized to the
 accepted concept's 1600×1000 comparison size for a like-for-like QA view.
@@ -32,7 +35,7 @@ accepted concept's 1600×1000 comparison size for a like-for-like QA view.
 | Live shell palette | The concept uses near-black, phosphor amber, chalk-white signals, and dark ochre rules. | Background, accent, foreground, and urgent roles bind to `qs.Commons.Color`; muted rules and texture tones derive from those live values. A temporary theme push changed the sampled game background from `rgb(6,11,30)` to `rgb(18,9,26)`, and restoring the shell theme returned it to `rgb(6,11,30)`. | The locked amber palette was intentionally superseded by explicit user direction. Purple Omarchy fallbacks apply only when a shell role is missing, transparent, or fails minimum contrast; the terminal hierarchy remains intact. |
 | Scanline / portrait treatment | Portrait is amber-sepia, contrasty, and visible only through claimed territory with fine scanlines. | Renderer clips each bundled generated portrait to claimed-cell rectangles, applies a restrained active-accent tint and scanlines, and shows the patron-name fallback under the identical mask. | The first implementation allowed diagonal cover lines over claimed portrait cells; the texture now clips to unclaimed cells only. Fixed sepia hue was intentionally adapted to the active theme while retaining the monochrome, scanline-treated material. |
 | Board / letterbox spacing | Board is centered with generous left/right inset and a narrow result strip below. | Live playfield matches the reference inset inside the resizable window and leaves near-black internal letterbox space; retraction label sits in the reserved bottom strip. | Window resizing uniformly scales the 16:10 game root down to the 800×500 minimum without clipping. |
-| Player / trail / enemy hierarchy | White square player, bright solid trail, ring-and-core primary enemy, and star-like boundary spark. | Live player is a white nested square; trail is a glowing solid line; primary enemy is a ring with core; spark is a diamond. | Spark rays are intentionally reduced to a diamond at gameplay scale so the boundary hazard remains distinct without obscuring collision position. |
+| Player / trail / enemy hierarchy | A small readable player marker, bright solid trail, and clearly separated hazards. | DHH's circular portrait follows the logical player at the live trail head. One double-ring boss, smaller polygonal minors, and contrasting boss projectiles remain visually distinct. | The two-cell DHH marker stays readable without hiding the trail behind it. Boss, minor, and projectile geometry now communicates the shipped Gals Panic rules directly. |
 | Motion / retraction feedback | Restrained phosphor glow and a prominent retraction status strip. | Title and result headings pulse at low amplitude; active trail has local glow; retraction increases glow and displays `SPACE RELEASED · RETRACTING ×1.5`. Retraction remains exactly 1.5× normal player distance, and re-pressing Space resumes from the current tail. Claimed/unclaimed spans and boundaries are cached per board topology, and the player is interpolated between valid logical cells for render-only smoothness. | The static screenshot cannot show pulse cadence. No shake, strobe, or collision-obscuring motion was introduced. Held-Space continuation after a non-clearing closure is an intentional user-directed behavior addition and does not change the visual hierarchy. |
 
 ## Result
@@ -41,10 +44,10 @@ No material visual mismatch remains in the captured title and active-play
 viewports. Three intentional, user-directed deviations remain: the centered
 1200×750 floating window replaces the concept's fullscreen presentation, the
 live active-theme palette with a contrast-checked purple fallback replaces locked
-amber, and the simpler diamond spark preserves hazard readability at gameplay
-scale. Gameplay also follows the later user-directed 95% clear goal, offensive
-enemy capture, and held-Space claim chaining; these do not introduce a visual
-fidelity mismatch.
+amber, and the Gals Panic boss/minor/projectile hierarchy replaces the earlier
+primary-enemy and boundary-hazard presentation. Gameplay follows the final 80%
+clear goal, boss-containing area retention, minor and item capture, and held-Space
+claim chaining; these do not introduce a visual fidelity mismatch.
 
 ## Final responsive QA
 
@@ -54,9 +57,9 @@ the shipped overlay produced these captures:
 
 | Viewport class | Live window evidence | Centered 16:10 game root | Result |
 |---|---|---|---|
-| 16:9 | `/tmp/omarch-panic-qa-16x9-gameplay-claimed.png`, enabled overlay at 1280×720; `/tmp/omarch-panic-qa-mask-harness-16x9.png`, installed renderer at the same size | 1152×720 at x=64 | Actual Round 1 HUD, board, two primaries, boundary spark, player, and minimum type remained readable and unclipped. The enabled overlay records a successful 2% top-left claim. The installed-renderer capture expands the same claim-mask path to 16%, making Jason Fried's bundled portrait, horizontal scanlines, and cell-aligned mask edges unambiguous. Enabled-overlay side letterboxes matched the active `rgb(6,11,30)` background; harness letterbox and board background both sampled the documented fallback `rgb(11,9,18)`. |
-| 16:10 | `/tmp/omarch-panic-qa-16x10-gameplay-claimed-final.png`, enabled overlay at 1200×750; `/tmp/omarch-panic-qa-mask-harness-16x10.png`, installed renderer at the same size | 1200×750 at x=0 | Actual Round 1 HUD, board, two primaries, boundary spark, player, and type remained unclipped at the default ratio. The installed-renderer capture shows the same 16% claimed strip with the portrait and scanlines ending exactly on claimed-cell boundaries; there is no unintended outer letterbox at 16:10. |
-| Ultrawide | `/tmp/omarch-panic-qa-ultrawide-playing.png`, 1800×750 | 1200×750 at x=300 | Live Round 1 HUD, board, hint, player, two primaries, spark, and mask grid stayed centered and aligned; 300 px side letterboxes matched the active background. |
+| 16:9 | `/tmp/omarch-panic-qa-16x9-gameplay-claimed.png`, enabled overlay at 1280×720; `/tmp/omarch-panic-qa-mask-harness-16x9.png`, installed renderer at the same size | 1152×720 at x=64 | Round 1 HUD, board, player marker, and minimum type remained readable and unclipped. The enabled overlay records a successful 2% top-left claim. The installed-renderer capture expands the same claim-mask path to 16%, making Jason Fried's bundled portrait, horizontal scanlines, and cell-aligned mask edges unambiguous. Enabled-overlay side letterboxes matched the active `rgb(6,11,30)` background; harness letterbox and board background both sampled the documented fallback `rgb(11,9,18)`. |
+| 16:10 | `/tmp/omarch-panic-task6-production-trail-frame.png`, enabled installed overlay at 1200×750; `/tmp/omarch-panic-qa-mask-harness-16x10.png`, installed renderer at the same size | 1200×750 at x=0 | The final overlay simultaneously shows the live HUD, DHH at the active trail head, boss, both minors, and boss projectiles without clipping. The installed-renderer capture shows the same mask path with portrait and scanlines ending exactly on claimed-cell boundaries; there is no unintended outer letterbox at 16:10. |
+| Ultrawide | `/tmp/omarch-panic-qa-ultrawide-playing.png`, 1800×750 | 1200×750 at x=300 | Live Round 1 HUD, board, hint, player, and mask grid stayed centered and aligned; 300 px side letterboxes matched the active background. |
 
 The mask-only correction used a temporary `/tmp` QML harness that imported the
 final installed `GameController`, `GameCanvas`, `Theme`, Round 1 data, and bundled
@@ -72,4 +75,48 @@ surface with readable actions and cleared gameplay input. A host hide removed th
 client, a new summon reopened a clean centered 1200×750 floating client, and a
 second hide left no `Omarch Panic` client. The accepted direct gameplay capture
 was taken before final packaging; current source, installed-source parity, and
-deterministic campaign coverage are recorded separately in the Task 9 report.
+deterministic campaign coverage are superseded by the final Task 6 evidence below.
+
+## Gals Panic rules revision release QA
+
+The final working tree was installed at
+`~/.config/omarchy/plugins/io.github.mrai.omarch-panic`, rescanned, enabled, and
+loaded by a restarted Omarchy shell. Repository and installed runtime manifests
+excluded `.git`, `.superpowers`, `docs`, `tests`, and task reports. Both contained
+39 files and produced no `diff`. Both sorted manifests hashed to
+`11a921cc25eded158e79d3b7294c6568f5c48a7524ab212c9ac7947806a17fc4`.
+
+Final automated commands and results:
+
+- `QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software /usr/lib/qt6/bin/qmltestrunner -input tests -import . -o -,txt` — 120 passed, 0 failed, 0 skipped.
+- `/usr/lib/qt6/bin/qmllint -I /usr/share/omarchy/shell BarWidget.qml OmarchPanic.qml src/*.qml` — exit 0; only the documented dynamic `qs.Ui`, `qs.Commons`, `BarWidget`, `WidgetButton`, and grouped-property resolution warnings remained.
+- `omarchy plugin validate .` — exit 0.
+- `git diff --check` — exit 0.
+
+The installed production window measured exactly 1200×750 at `[360,180]` on the
+1920×1080 desktop and remained floating. One Space press started Round 1; the
+automatic intro completed without another press, and the capture after roughly
+six seconds of play showed `TIME 02:54`, confirming that hidden/title time was
+not charged to the round. A short, scoped held-Space/right-arrow input produced
+`/tmp/omarch-panic-task6-production-trail-frame.png`: DHH visibly follows the
+logical trail head without covering the trail, while the boss, both minors,
+projectiles, and live HUD are simultaneously visible. This clearer, current
+production frame replaced `preview.webp`.
+
+Complex gameplay sequences were exercised through the installed controller and
+engine's deterministic, non-production test gate instead of long desktop-wide
+key injection. Coverage verified one uninterrupted held-Space signal through two
+closures, direction-only recovery from a blocked claimed edge, diagonal boss and
+minor motion constrained to unclaimed cells, captured-minor removal with the
+boss component retained, a projectile-to-trail hit deducting exactly one life,
+all four named item captures and their timed movement effects, the exact 80%
+clear threshold, and omission of a `CLAIMED ##%` result line. Focus/monitor pause
+tests cleared all held inputs. Direct installed host checks additionally verified
+native close, reopen, and host hide, leaving no `Omarch Panic` client after each
+close path.
+
+The direct production check intentionally limited synthetic input to the focused
+Omarch Panic window and one short trail. The multi-closure, forced-collision,
+item-expiry, and focus-loss cases used deterministic installed test hooks because
+long-running input automation could interfere with the active desktop session;
+no visual or interaction outcome is claimed beyond that evidence.

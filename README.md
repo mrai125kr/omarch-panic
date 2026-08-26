@@ -1,6 +1,6 @@
 # Omarch Panic
 
-Omarch Panic is an unofficial, English-language Omarchy Quattro arcade game celebrating the Omacom Foundation's [$10M funding milestone](https://omarchy.org/news/2026/08/omacom-foundation-funding-hits-10m/). Across ten patron-themed rounds, draw territory, capture enemies inside completed enclosures, and claim at least 95% of the board to advance.
+Omarch Panic is an unofficial, English-language Omarchy Quattro arcade game celebrating the Omacom Foundation's [$10M funding milestone](https://omarchy.org/news/2026/08/omacom-foundation-funding-hits-10m/). Across ten patron-themed rounds, draw territory, capture minor enemies and items inside completed enclosures, and claim at least 80% of the board to advance.
 
 The game uses original generated portrait art presented as respectful, stylized likenesses. It has no affiliation with or endorsement by Omarchy, Omacom, the people depicted, or their organizations.
 
@@ -30,10 +30,12 @@ Arrows move; hold Space and move to claim; release Space to retract; press Space
 - Hold Space and move to claim territory.
 - Release Space to retract the active trail at 1.5× speed.
 - Press Space during retraction to stop and resume drawing.
-- Keep holding Space through a completed enclosure to chain the next claim without another press.
+- Keep holding Space through a completed enclosure to chain the next claim without another press; change only the arrow direction to recover when a claimed edge blocks the route.
 - Escape pauses and resumes play; on other screens it closes the current surface.
 
-Closing a trail claims every enclosed region except the largest remaining unclaimed region. Primary enemies caught in newly claimed territory are captured. Claim at least 95% of the interior to clear the round. Touching a primary enemy, an active trail struck by a primary enemy, or a boundary spark costs one life.
+Closing a trail preserves the unclaimed area containing the boss and claims every other enclosed area. Minors caught in newly claimed territory disappear, while captured `+10`, `SLOW`, `FREEZE`, and `SPEED` items add time or temporarily alter movement. Claim at least 80% of the interior to clear the round.
+
+Each round features a diagonally moving boss, minor enemies, and boss-fired projectile patterns. Contact with the boss or a minor, or a projectile striking the player or active trail, costs one life. DHH's portrait marks the logical player position without covering the trail.
 
 ## Update and remove
 
