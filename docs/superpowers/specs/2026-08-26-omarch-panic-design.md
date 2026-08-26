@@ -18,6 +18,7 @@ The first live user playtest supersedes the earlier fullscreen and pacing assump
 - A physically held Space key remains logically active after a successful closure. If the round does not clear, the engine immediately arms the next draw from the new claimed boundary; the player does not need to release and press Space again.
 - Round 1 must already provide meaningful danger: two primary enemies, one boundary spark, an 82-second timer, 0.16 redirect rate, 0.08 trail bias, and a 0.22 speed ramp. Later rounds remain capped at two primary enemies, two sparks, and a 35% speed ramp.
 - Round clear requires at least 95% claimed territory. A completed enclosure keeps the largest remaining unclaimed component, claims every smaller enclosed component, and removes primary enemies whose current cells lie inside those newly claimed components.
+- The game palette binds to Omarchy's live `qs.Commons.Color` background, accent, and foreground roles so it follows the active desktop theme. If a role is unavailable, use the dark-purple Omarchy fallback `#0B0912`, `#8B5CF6`, and `#C4B5FD`.
 
 The game is English-only. It is a respectful celebration of the ten Founding Patrons. Portraits are stylized, non-sexual, recognizable monochrome likenesses derived from public reference photographs. Each round identifies its patron with a real name, X handle, and organization.
 
@@ -173,10 +174,10 @@ The approved direction is **Amber Phosphor**. The approved Visual Companion layo
 
 ### 8.1 Palette and Material
 
-- Background: near-black brown `#0C0905`.
-- Primary UI: phosphor amber `#F5C66A`.
-- Bright gameplay signal: chalk white `#FFF9E6`.
-- Muted rule and text: dark ochre values between `#503A1A` and `#8D6D35`.
+- Background: the active Omarchy `Color.background`; fallback `#0B0912`.
+- Primary UI: the active Omarchy `Color.accent`; fallback `#8B5CF6`.
+- Bright gameplay signal: the active Omarchy `Color.foreground`; fallback `#C4B5FD`.
+- Muted rule and text colors are derived from those three live roles with sufficient contrast.
 - No multicolor gradients. Glow is local, restrained, and limited to live gameplay signals.
 - Unclaimed territory uses a fine industrial diagonal texture.
 - Portraits are grayscale with a subtle sepia tint, increased contrast, and scanline texture.
@@ -267,7 +268,7 @@ All assets are bundled and addressed by safe relative paths. Missing portrait or
 
 ### 12.3 Visual and Gameplay QA
 
-- Compare the implementation against the accepted Amber Phosphor concept at its native aspect ratio.
+- Compare the implementation against the accepted phosphor-terminal concept at its native aspect ratio while treating the live Omarchy palette as an intentional user-directed adaptation.
 - Inspect title, active play, retraction, round clear, pause, game over, and ending states.
 - Verify all ten portraits load and remain legible under reveal masking.
 - Verify code-native copy matches the approved screen inventory.

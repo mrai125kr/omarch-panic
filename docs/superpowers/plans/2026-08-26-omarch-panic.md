@@ -26,7 +26,7 @@
 - The first round uses 82 seconds, two primary enemies, one spark, 0.16 redirect rate, 0.08 trail bias, and 0.22 speed ramp. All rounds remain capped at two primary enemies, two sparks, and 0.35 ramp.
 - Closure keeps the largest remaining unclaimed component, claims every smaller enclosed component, and removes primary enemies captured inside newly claimed components.
 - UI copy is English-only.
-- Palette locks: background `#0C0905`, primary amber `#F5C66A`, bright signal `#FFF9E6`.
+- Palette follows live `qs.Commons.Color.background/accent/foreground`; fallbacks are `#0B0912`, `#8B5CF6`, and `#C4B5FD`.
 - Portraits are respectful, recognizable, non-sexual, newly generated likenesses; no Gals Panic assets or adult content.
 - Runtime is offline and every portrait and sound asset is stored under `assets/`.
 - The focused monitor alone receives the overlay; focus loss pauses play and clears held inputs.
@@ -40,7 +40,7 @@
 manifest.json                         Omarchy plugin identity and entry points
 BarWidget.qml                         OP bar launcher only
 OmarchPanic.qml                       Overlay lifecycle, focused screen, root composition
-src/Theme.qml                         Amber Phosphor singleton tokens
+src/Theme.qml                         Live Omarchy palette and purple fallbacks
 src/RoundData.js                      Immutable ten-round metadata and difficulty
 src/BoardEngine.js                    Pure board, trail, fill, enemies, collision
 src/GameController.qml                Campaign and per-round state machine
@@ -952,11 +952,11 @@ Expected: tests PASS, no lint errors, plugin validation succeeds, and `git diff 
 
 - [ ] **Step 4: Run final live-plugin checks at three viewport classes**
 
-Verify the enabled plugin at 16:9, 16:10, and ultrawide monitor geometries. For each, check centered 16:10 board, unclipped HUD, letterbox color `#0C0905`, readable minimum type, portrait mask alignment, pause on focus loss, and clean close/reopen. Remove the live test installation only from the exact path `~/.config/omarchy/plugins/io.github.mrai.omarch-panic` after recording results; do not remove or refresh any unrelated plugin or shell config.
+Verify the enabled plugin at 16:9, 16:10, and ultrawide monitor geometries. For each, check centered 16:10 board, unclipped HUD, letterbox agreement with the active Omarchy background role, readable minimum type, portrait mask alignment, pause on focus loss, and clean close/reopen. Remove the live test installation using `omarchy plugin remove io.github.mrai.omarch-panic --yes`, then verify the exact plugin directory is absent; never delete it directly.
 
 - [ ] **Step 5: Complete the fidelity ledger**
 
-Record at least these eight comparison points: exact visible copy, first-viewport composition, type scale, locked palette, scanline/sepia portrait treatment, board/letterbox spacing, player/trail/enemy shape hierarchy, and motion/retraction feedback. Mark each mismatch with concept evidence, render evidence, and the applied fix. State explicitly whether any intentional deviation remains.
+Record at least these eight comparison points: exact visible copy, first-viewport composition, type scale, active-theme palette mapping, scanline/portrait treatment, board/letterbox spacing, player/trail/enemy shape hierarchy, and motion/retraction feedback. Mark each mismatch with concept evidence, render evidence, and the applied fix. State explicitly whether any intentional deviation remains.
 
 - [ ] **Step 6: Review the final diff and commit the package**
 
