@@ -120,3 +120,41 @@ Omarch Panic window and one short trail. The multi-closure, forced-collision,
 item-expiry, and focus-loss cases used deterministic installed test hooks because
 long-running input automation could interfere with the active desktop session;
 no visual or interaction outcome is claimed beyond that evidence.
+
+## HEAD 1b856559 verification follow-up
+
+Fresh verification at 2026-08-26 19:53 KST used commit
+`1b8565599cec15c88c45771be04eeda48cd81589`.
+
+- The repository offscreen suite passed 127 tests with 0 failed, 0 skipped, and
+  0 blacklisted. The exact installed-source suite independently passed the same
+  127 tests with 0 failed, 0 skipped, and 0 blacklisted.
+- `qmllint` exited 0 with only the previously documented dynamic shell import
+  and unresolved shell-type warnings. `omarchy plugin validate .` and
+  `git diff --check` both exited 0.
+- The working tree was recopied to the user plugin directory excluding only
+  worktree metadata, then rescanned and enabled. Runtime parity contained 39
+  files on each side with no sorted checksum diff; both manifest hashes were
+  `075a3b34edeabfdc0f36b425252fc9697aa7957448310074b022083d0f19aa6d`.
+  A full `omarchy restart shell` then completed successfully.
+- The user's current observation that movement remained visibly choppy arrived
+  after the exact files had been copied, rescanned, enabled, and summoned, but
+  before that full shell restart. Post-restart live input was stopped to avoid
+  conflating stale-instance and current-instance evidence.
+- Source inspection confirms the playing controller requests a full cooperative
+  Canvas repaint on every nominal 16 ms tick: each playing `advance()` emits
+  `frameChanged`, the canvas connection calls `requestPaint`, and `onPaint`
+  clears and redraws the full canvas. Qt may coalesce these requests, so this is
+  a repaint-request cadence rather than proof of delivered 60 fps.
+- A deterministic replay of the exact fixed-step accumulator and presentation
+  interpolation under ideal 16 ms callbacks produced a 0.460-cell first delta
+  followed by 0.480-cell deltas, with no plateau or backward step across 60
+  callbacks. This does not reproduce uneven avatar coordinates in isolation;
+  missed or coalesced full-canvas frames remain consistent with the reported
+  live symptom.
+
+The post-restart automatic intro, `TIME 02:54` timing, held-Space chaining,
+direction changes, avatar/trail smoothness, and pause/close/reopen scenarios were
+not re-claimed in this follow-up because live input was explicitly stopped after
+the choppiness report. The reported smooth-motion acceptance criterion therefore
+remains unresolved for this exact restarted instance.
