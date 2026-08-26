@@ -84,6 +84,13 @@ function createStage(board, round) {
   }
 }
 
+function consumeImmediateAttack(stage) {
+  stage.projectiles = []
+  stage.telegraphTarget = null
+  stage.telegraphKind = ""
+  stage.attackElapsedMs = 0
+}
+
 function normalize(x, y) {
   var length = Math.sqrt(x * x + y * y)
   return length > 0 ? { x: x / length, y: y / length } : { x: -1, y: 0 }

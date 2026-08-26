@@ -255,6 +255,18 @@ function releaseSpace(board) {
   return board.mode
 }
 
+function cancelActiveDraw(board) {
+  if (!board || board.mode === "boundary" || !board.originBoundary)
+    return false
+  for (var index = 0; index < board.trail.length; index++) {
+    var point = board.trail[index]
+    if (cellAt(board, point.x, point.y) === TRAIL)
+      setCell(board, point.x, point.y, UNCLAIMED)
+  }
+  board.trail = []
+  return restoreOriginBoundary(board)
+}
+
 function restoreOriginBoundary(board) {
   if (!board.originBoundary) return false
   board.boundary = {

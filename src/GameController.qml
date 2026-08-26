@@ -55,6 +55,7 @@ QtObject {
   property var _presentationCurrentPosition: null
   property var presentationPosition: null
   property int _stageRevision: 0
+  property real _damageGraceMilliseconds: 0
 
   signal frameChanged()
   signal soundRequested(string name)
@@ -123,6 +124,7 @@ QtObject {
     _roundElapsedMilliseconds = 0
     _accumulatedMilliseconds = 0
     _hitGuarded = false
+    _damageGraceMilliseconds = 0
     _lastWarningSecond = 11
     _stationaryMilliseconds = 0
     _roundStartCell = { x: board.player.x, y: board.player.y }
@@ -302,9 +304,13 @@ QtObject {
     _stageRevision++
     if (hazards.telegraphed) soundRequested("attack")
     if (hazards.emitted > 0) soundRequested("attack")
-    if (hazards.hit) _loseLife(false)
+    const damageGraceActive = _damageGraceMilliseconds > 0
+    if (hazards.hit && !damageGraceActive) _loseLife(false)
     else if (hazards.status === "player-slow")
       stage.effects.playerSlowMs = Math.max(stage.effects.playerSlowMs, 2500)
+    if (state === "playing")
+      _damageGraceMilliseconds = Math.max(0,
+        _damageGraceMilliseconds - milliseconds)
     _advanceControlHint(milliseconds, movedThisStep)
     if (state === "playing")
       _presentationCurrentPosition = BoardEngine.playerPosition(board)
@@ -348,9 +354,12 @@ QtObject {
     if (state === "life-lost") {
       _stateElapsedMilliseconds += milliseconds
       if (_stateElapsedMilliseconds >= 600) {
-        _createRoundInstance()
-        state = "round-intro"
+        state = "playing"
         _stateElapsedMilliseconds = 0
+        _damageGraceMilliseconds = 1000
+        _hitGuarded = false
+        _accumulatedMilliseconds = 0
+        _snapPresentation()
       }
       frameChanged()
     }
@@ -441,7 +450,15 @@ QtObject {
     lives--
     soundRequested("hit")
     _stateElapsedMilliseconds = 0
-    state = lives <= 0 ? "game-over" : "life-lost"
+    _damageGraceMilliseconds = 0
+    if (lives <= 0) {
+      state = "game-over"
+    } else {
+      BoardEngine.cancelActiveDraw(board)
+      GalsPanicEngine.consumeImmediateAttack(stage)
+      _stageRevision++
+      state = "life-lost"
+    }
     _snapPresentation()
   }
 

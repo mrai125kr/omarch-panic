@@ -183,6 +183,49 @@ TestCase {
     fuzzyCompare(actual.y, expected.y, 0.000001)
   }
 
+  function test_cancel_active_draw_clears_trail_and_restores_exact_contour_origin() {
+    const board = BoardEngine.createBoard(8, 8, 0, 3)
+    BoardEngine.setBoundaryPositionForTest(board, board.boundary.segmentIndex, 0.2)
+    const origin = boundarySnapshot(board)
+    const originPosition = BoardEngine.playerPosition(board)
+    const segment = board.contour.segments[origin.segmentIndex]
+    const dx = segment.unclaimedX - segment.claimedX
+    const dy = segment.unclaimedY - segment.claimedY
+    BoardEngine.advancePlayer(board, dx, dy, 2, true)
+    const activeTrail = BoardEngine.trailCells(board)
+    verify(activeTrail.length > 0)
+
+    verify(typeof BoardEngine.cancelActiveDraw === "function")
+    if (typeof BoardEngine.cancelActiveDraw !== "function") return
+    verify(BoardEngine.cancelActiveDraw(board))
+
+    compare(board.mode, "boundary")
+    compare(board.trail.length, 0)
+    compare(board.motion, null)
+    compare(board.connector, null)
+    compare(board.boundary.segmentIndex, origin.segmentIndex)
+    fuzzyCompare(board.boundary.offset, origin.offset, 0.000001)
+    verifySamePoint(BoardEngine.playerPosition(board), originPosition)
+    for (let index = 0; index < activeTrail.length; index++)
+      compare(BoardEngine.cellAt(board, activeTrail[index].x, activeTrail[index].y),
+        BoardEngine.UNCLAIMED)
+  }
+
+  function test_cancel_active_draw_is_no_op_on_boundary() {
+    const board = BoardEngine.createBoard(8, 8, 0, 3)
+    BoardEngine.setBoundaryPositionForTest(board, board.boundary.segmentIndex, 0.2)
+    const boundary = board.boundary
+    const before = BoardEngine.playerPosition(board)
+
+    verify(typeof BoardEngine.cancelActiveDraw === "function")
+    if (typeof BoardEngine.cancelActiveDraw !== "function") return
+    verify(!BoardEngine.cancelActiveDraw(board))
+
+    verify(board.boundary === boundary)
+    verifySamePoint(BoardEngine.playerPosition(board), before)
+    compare(board.mode, "boundary")
+  }
+
   function test_start_connector_release_repress_and_retraction_matrix() {
     const progressValues = [0, 0.0001, 0.5, 0.9999, 1]
     for (let index = 0; index < progressValues.length; index++) {

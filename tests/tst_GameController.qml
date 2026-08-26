@@ -135,7 +135,7 @@ TestCase {
     fuzzyCompare(game.secondsRemaining, 180, 0.001)
   }
 
-  function test_production_ticks_advance_life_lost_into_fresh_round_intro() {
+  function test_production_ticks_resume_lost_life_on_same_round() {
     const game = makeGame()
     const fakeClock = statefulClock()
     game.elapsedClock = fakeClock
@@ -147,9 +147,101 @@ TestCase {
     fakeClock.now = 600
     game._productionTick()
 
-    compare(game.state, "round-intro")
-    verify(game.board !== lostRoundBoard)
+    compare(game.state, "playing")
+    verify(game.board === lostRoundBoard)
     fuzzyCompare(game.secondsRemaining, 180, 0.001)
+  }
+
+  function test_non_final_death_preserves_round_progress_and_consumes_immediate_attack() {
+    const game = makeGame()
+    game.startCampaign(); game.beginPlayForTest()
+    game.stage.boss.speed = 0
+    game.stage.minors[0].speed = 0
+    const board = game.board
+    const stage = game.stage
+    const boss = stage.boss
+    const minor = stage.minors[0]
+    const bossPosition = { x: boss.x, y: boss.y }
+    const minorPosition = { x: minor.x, y: minor.y }
+    game.claimRatio = 0.27
+    game.advance(1000)
+    const secondsRemaining = game.secondsRemaining
+    const elapsed = game._roundElapsedMilliseconds
+    const origin = BoardEngine.playerPosition(board)
+    BoardEngine.advancePlayer(board, 1, 0, 2, true)
+    verify(board.trail.length > 0)
+    BoardEngine.setCellForTest(board, 6, 6, BoardEngine.CLAIMED)
+    stage.projectiles = [{ kind: "projectile", x: 10, y: 6,
+      vx: 1, vy: 0, speed: 0, ttlMs: 1000, turnRate: 0 }]
+    stage.telegraphTarget = { x: 4, y: 5 }
+    stage.telegraphKind = "cross"
+    stage.attackElapsedMs = stage.attackIntervalMs - 100
+
+    game.loseLifeForTest()
+
+    compare(game.state, "life-lost")
+    compare(game.lives, 2)
+    verify(game.board === board)
+    verify(game.stage === stage)
+    verify(stage.boss === boss)
+    verify(stage.minors[0] === minor)
+    fuzzyCompare(boss.x, bossPosition.x, 0.000001)
+    fuzzyCompare(boss.y, bossPosition.y, 0.000001)
+    fuzzyCompare(minor.x, minorPosition.x, 0.000001)
+    fuzzyCompare(minor.y, minorPosition.y, 0.000001)
+    fuzzyCompare(game.claimRatio, 0.27, 0.000001)
+    fuzzyCompare(game.secondsRemaining, secondsRemaining, 0.000001)
+    fuzzyCompare(game._roundElapsedMilliseconds, elapsed, 0.000001)
+    compare(BoardEngine.cellAt(board, 6, 6), BoardEngine.CLAIMED)
+    compare(board.mode, "boundary")
+    compare(board.trail.length, 0)
+    fuzzyCompare(BoardEngine.playerPosition(board).x, origin.x, 0.000001)
+    fuzzyCompare(BoardEngine.playerPosition(board).y, origin.y, 0.000001)
+    compare(stage.projectiles.length, 0)
+    compare(stage.telegraphTarget, null)
+    compare(stage.telegraphKind, "")
+    compare(stage.attackElapsedMs, 0)
+
+    game.advance(599)
+    compare(game.state, "life-lost")
+    game.advance(1)
+    compare(game.state, "playing")
+    verify(game.board === board)
+    verify(game.stage === stage)
+    verify(stage.boss === boss)
+    verify(stage.minors[0] === minor)
+    fuzzyCompare(boss.x, bossPosition.x, 0.000001)
+    fuzzyCompare(boss.y, bossPosition.y, 0.000001)
+    fuzzyCompare(minor.x, minorPosition.x, 0.000001)
+    fuzzyCompare(minor.y, minorPosition.y, 0.000001)
+    fuzzyCompare(game.claimRatio, 0.27, 0.000001)
+    fuzzyCompare(game.secondsRemaining, secondsRemaining, 0.000001)
+    fuzzyCompare(game._roundElapsedMilliseconds, elapsed, 0.000001)
+  }
+
+  function test_resumed_life_ignores_damage_for_one_second_then_can_be_hit() {
+    const game = makeGame()
+    game.startCampaign(); game.beginPlayForTest()
+    game.loseLifeForTest()
+    game.advance(600)
+    compare(game.state, "playing")
+    compare(game.lives, 2)
+    game.stage.minors = []
+    game.stage.projectiles = []
+    const player = BoardEngine.playerPosition(game.board)
+    game.stage.boss.x = player.x
+    game.stage.boss.y = player.y
+    game.stage.boss.speed = 0
+
+    game._fixedStep(999)
+    compare(game.state, "playing")
+    compare(game.lives, 2)
+    game._fixedStep(1)
+    compare(game.state, "playing")
+    compare(game.lives, 2)
+    game._fixedStep(1)
+    compare(game.state, "life-lost")
+    compare(game.lives, 1)
   }
 
   function test_focus_pause_clears_input() {
@@ -376,23 +468,24 @@ TestCase {
         "presentation plateau at callback " + frame)
   }
 
-  function test_presentation_history_snaps_to_fresh_board_after_life_reset() {
+  function test_presentation_history_snaps_to_restored_origin_after_life_resume() {
     const game = makeGame()
     game.startCampaign(); game.beginPlayForTest(); clearHazards(game)
-    game.pressKey(Qt.Key_Up)
-    advanceFrames(game, 400)
-    const oldPresentedY = game.presentationPosition.y
+    const origin = BoardEngine.playerPosition(game.board)
+    BoardEngine.advancePlayer(game.board, 1, 0, 4, true)
+    game._snapPresentation()
+    verify(game.board.trail.length > 0)
+    const board = game.board
 
     game.loseLifeForTest()
     game.advance(600)
 
-    compare(game.state, "round-intro")
-    const freshPosition = BoardEngine.playerPosition(game.board)
-    verify(Math.abs(oldPresentedY - freshPosition.y) > 1)
-    fuzzyCompare(game.presentationPosition.x, freshPosition.x, 0.0001)
-    fuzzyCompare(game.presentationPosition.y, freshPosition.y, 0.0001)
-    fuzzyCompare(game._presentationPreviousPosition.y, freshPosition.y, 0.0001)
-    fuzzyCompare(game._presentationCurrentPosition.y, freshPosition.y, 0.0001)
+    compare(game.state, "playing")
+    verify(game.board === board)
+    fuzzyCompare(game.presentationPosition.x, origin.x, 0.0001)
+    fuzzyCompare(game.presentationPosition.y, origin.y, 0.0001)
+    fuzzyCompare(game._presentationPreviousPosition.y, origin.y, 0.0001)
+    fuzzyCompare(game._presentationCurrentPosition.y, origin.y, 0.0001)
   }
 
   function test_fixed_step_does_not_recalculate_claim_ratio_without_closure() {
