@@ -7,6 +7,7 @@ BarWidget {
 
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
+  Accessible.name: "Open Omarch Panic"
 
   WidgetButton {
     id: button

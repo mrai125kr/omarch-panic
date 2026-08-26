@@ -1,0 +1,307 @@
+import QtQuick
+import "."
+
+Item {
+  id: root
+
+  required property var controller
+  readonly property var board: controller ? controller.board : null
+  readonly property string portraitSource: controller && controller.round
+    ? Qt.resolvedUrl("../assets/portraits/" + controller.round.portrait) : ""
+  readonly property string patronName: controller && controller.round ? controller.round.name : "PATRON"
+  property string loadedPortrait: ""
+  property bool portraitFailed: false
+  property var _cachedBoard: null
+  property real _cachedClaimRatio: -1
+  property var _claimedSpans: []
+  property var _unclaimedSpans: []
+  property var _boundarySegments: []
+
+  function ensureTopology(boardValue) {
+    if (!boardValue) return
+    if (_cachedBoard === boardValue && _cachedClaimRatio === controller.claimRatio) return
+    const claimedSpans = []
+    const unclaimedSpans = []
+    const boundarySegments = []
+    const width = boardValue.width
+    const height = boardValue.height
+    const claimed = 1
+    function cellAt(x, y) {
+      if (x < 0 || y < 0 || x >= width || y >= height) return -1
+      return boardValue.cells[y * width + x]
+    }
+    for (let y = 0; y < height; y++) {
+      let spanStart = 0
+      let spanClaimed = cellAt(0, y) === claimed
+      for (let x = 0; x < width; x++) {
+        const isClaimed = cellAt(x, y) === claimed
+        if (isClaimed !== spanClaimed) {
+          const spans = spanClaimed ? claimedSpans : unclaimedSpans
+          spans.push([spanStart, y, x - spanStart])
+          spanStart = x
+          spanClaimed = isClaimed
+        }
+        if (isClaimed) {
+          if (cellAt(x - 1, y) !== claimed) boundarySegments.push([x, y, x, y + 1])
+          if (cellAt(x, y - 1) !== claimed) boundarySegments.push([x, y, x + 1, y])
+          if (cellAt(x + 1, y) !== claimed) boundarySegments.push([x + 1, y, x + 1, y + 1])
+          if (cellAt(x, y + 1) !== claimed) boundarySegments.push([x, y + 1, x + 1, y + 1])
+        }
+      }
+      const spans = spanClaimed ? claimedSpans : unclaimedSpans
+      spans.push([spanStart, y, width - spanStart])
+    }
+    _cachedBoard = boardValue
+    _cachedClaimRatio = controller.claimRatio
+    _claimedSpans = claimedSpans
+    _unclaimedSpans = unclaimedSpans
+    _boundarySegments = boundarySegments
+  }
+
+  function twoDigits(value) { return String(Math.max(0, Math.floor(value))).padStart(2, "0") }
+  function timeText(seconds) {
+    const whole = Math.max(0, Math.ceil(seconds))
+    return twoDigits(whole / 60) + ":" + twoDigits(whole % 60)
+  }
+  function sparkPoint(boardValue, spark) {
+    if (!boardValue || !spark || !boardValue.boundaryPaths) return null
+    const path = boardValue.boundaryPaths[spark.path]
+    if (!path || !path.length) return null
+    return path[spark.index % path.length]
+  }
+  function renderedPlayer(boardValue) {
+    const fallback = { x: boardValue.player.x, y: boardValue.player.y }
+    if (!controller || boardValue.mode === "retracting" || typeof controller._activeDirection !== "function")
+      return fallback
+    const direction = controller._activeDirection()
+    const progress = Math.max(0, Math.min(0.999, Number(controller._movementProgress) || 0))
+    if (!direction || progress <= 0) return fallback
+    const targetX = boardValue.player.x + direction.x
+    const targetY = boardValue.player.y + direction.y
+    if (targetX < 0 || targetY < 0 || targetX >= boardValue.width || targetY >= boardValue.height)
+      return fallback
+    const targetCell = boardValue.cells[targetY * boardValue.width + targetX]
+    const claimed = 1
+    const trail = 2
+    let valid = boardValue.mode === "boundary" && targetCell === claimed
+    if (boardValue.mode === "drawing") {
+      const reversing = boardValue.lastDirection.x === -direction.x && boardValue.lastDirection.y === -direction.y
+      valid = !reversing && targetCell !== trail && (targetCell !== claimed || boardValue.trail.length > 0)
+    }
+    if (!valid) return fallback
+    return {
+      x: boardValue.player.x + direction.x * progress,
+      y: boardValue.player.y + direction.y * progress
+    }
+  }
+  function loadPortrait() {
+    portraitFailed = false
+    if (!portraitSource) {
+      loadedPortrait = ""
+      canvas.requestPaint()
+      return
+    }
+    loadedPortrait = portraitSource
+    canvas.loadImage(loadedPortrait)
+  }
+
+  onPortraitSourceChanged: loadPortrait()
+  Component.onCompleted: loadPortrait()
+
+  Connections {
+    target: root.controller
+    function onFrameChanged() { canvas.requestPaint() }
+  }
+
+  Rectangle {
+    anchors.fill: parent
+    color: Theme.background
+  }
+
+  Row {
+    id: hud
+    anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: root.width * 0.12; rightMargin: root.width * 0.12; topMargin: root.height * 0.022 }
+    height: root.height * 0.048
+    spacing: 0
+    visible: !!root.board
+
+    Text {
+      width: parent.width * 0.38
+      text: "R" + root.twoDigits(root.controller.roundIndex + 1) + " · " + root.patronName.toUpperCase()
+      color: Theme.primary; font.family: Theme.fontFamily; font.pixelSize: Math.max(12, root.height * 0.026); font.bold: true
+    }
+    Text {
+      width: parent.width * 0.20
+      horizontalAlignment: Text.AlignHCenter
+      text: "CLAIM " + Math.round(root.controller.claimRatio * 100) + "%"
+      color: Theme.primary; font.family: Theme.fontFamily; font.pixelSize: Math.max(12, root.height * 0.026); font.bold: true
+    }
+    Text {
+      width: parent.width * 0.20
+      horizontalAlignment: Text.AlignHCenter
+      text: "TIME " + root.timeText(root.controller.secondsRemaining)
+      color: root.controller.hudWarning ? Theme.signal : Theme.primary
+      font.family: Theme.fontFamily; font.pixelSize: Math.max(12, root.height * 0.026); font.bold: true
+    }
+    Text {
+      width: parent.width * 0.22
+      horizontalAlignment: Text.AlignRight
+      text: "LIFE " + "◆".repeat(Math.max(0, root.controller.lives))
+      color: Theme.primary; font.family: Theme.fontFamily; font.pixelSize: Math.max(12, root.height * 0.026); font.bold: true
+    }
+  }
+
+  Rectangle {
+    anchors { left: parent.left; right: parent.right; top: hud.bottom; leftMargin: root.width * 0.12; rightMargin: root.width * 0.12 }
+    height: 1
+    color: "#8D6D35"
+    visible: hud.visible
+  }
+
+  Canvas {
+    id: canvas
+    anchors { left: parent.left; right: parent.right; top: parent.top; bottom: parent.bottom; leftMargin: root.width * 0.095; rightMargin: root.width * 0.095; topMargin: root.height * 0.085; bottomMargin: root.height * 0.09 }
+    renderStrategy: Canvas.Cooperative
+
+    onImageLoaded: {
+      root.portraitFailed = false
+      requestPaint()
+    }
+
+    onPaint: {
+      const context = getContext("2d")
+      const boardValue = root.board
+      context.save()
+      context.fillStyle = Theme.background
+      context.fillRect(0, 0, width, height)
+      if (!boardValue) {
+        context.restore()
+        return
+      }
+      root.ensureTopology(boardValue)
+
+      const cellWidth = width / boardValue.width
+      const cellHeight = height / boardValue.height
+      const claimed = 1
+      const trail = 2
+
+      context.save()
+      context.beginPath()
+      for (let claimedIndex = 0; claimedIndex < root._claimedSpans.length; claimedIndex++) {
+        const claimedSpan = root._claimedSpans[claimedIndex]
+        context.rect(claimedSpan[0] * cellWidth, claimedSpan[1] * cellHeight, claimedSpan[2] * cellWidth + 0.5, cellHeight + 0.5)
+      }
+      context.clip()
+      if (root.loadedPortrait && canvas.isImageLoaded(root.loadedPortrait)) {
+        context.globalAlpha = 0.76
+        context.drawImage(root.loadedPortrait, 0, 0, width, height)
+        context.globalAlpha = 0.12
+        context.fillStyle = Theme.primary
+        context.fillRect(0, 0, width, height)
+        context.globalAlpha = 0.11
+        context.fillStyle = Theme.background
+        for (let scan = 0; scan < height; scan += Math.max(3, cellHeight * 0.52))
+          context.fillRect(0, scan, width, 1)
+        context.globalAlpha = 1
+      } else {
+        if (root.loadedPortrait && canvas.isImageError(root.loadedPortrait)) root.portraitFailed = true
+        context.fillStyle = "#241A0D"
+        context.fillRect(0, 0, width, height)
+        context.fillStyle = Theme.primary
+        context.font = "bold " + Math.max(20, Math.floor(height * 0.065)) + "px " + Theme.fontFamily
+        context.textAlign = "center"
+        context.textBaseline = "middle"
+        context.fillText(root.patronName.toUpperCase(), width / 2, height / 2)
+      }
+      context.restore()
+
+      context.save()
+      context.beginPath()
+      for (let textureIndex = 0; textureIndex < root._unclaimedSpans.length; textureIndex++) {
+        const textureSpan = root._unclaimedSpans[textureIndex]
+        context.rect(textureSpan[0] * cellWidth, textureSpan[1] * cellHeight, textureSpan[2] * cellWidth + 0.5, cellHeight + 0.5)
+      }
+      context.clip()
+      context.strokeStyle = "#503A1A"
+      context.lineWidth = 1
+      context.globalAlpha = 0.58
+      const diagonalStep = Math.max(7, cellWidth * 1.5)
+      for (let offset = -height; offset < width + height; offset += diagonalStep) {
+        context.beginPath()
+        context.moveTo(offset, height)
+        context.lineTo(offset + height, 0)
+        context.stroke()
+      }
+      context.restore()
+      context.globalAlpha = 1
+      context.strokeStyle = "#8D6D35"
+      context.lineWidth = Math.max(1, Math.min(cellWidth, cellHeight) * 0.23)
+      context.beginPath()
+      for (let boundaryIndex = 0; boundaryIndex < root._boundarySegments.length; boundaryIndex++) {
+        const segment = root._boundarySegments[boundaryIndex]
+        context.moveTo(segment[0] * cellWidth, segment[1] * cellHeight)
+        context.lineTo(segment[2] * cellWidth, segment[3] * cellHeight)
+      }
+      context.stroke()
+
+      const retracting = boardValue.mode === "retracting"
+      context.fillStyle = retracting ? Theme.signal : Theme.primary
+      context.shadowColor = Theme.primary
+      context.shadowBlur = retracting ? 13 : 7
+      for (let trailY = 0; trailY < boardValue.height; trailY++)
+        for (let trailX = 0; trailX < boardValue.width; trailX++)
+          if (boardValue.cells[trailY * boardValue.width + trailX] === trail)
+            context.fillRect(trailX * cellWidth, trailY * cellHeight, cellWidth + 0.5, cellHeight + 0.5)
+      context.shadowBlur = 0
+
+      for (let enemyIndex = 0; enemyIndex < root.controller.primaryEnemies.length; enemyIndex++) {
+        const enemy = root.controller.primaryEnemies[enemyIndex]
+        const enemyX = (enemy.x + 0.5) * cellWidth
+        const enemyY = (enemy.y + 0.5) * cellHeight
+        const radius = Math.max(5, Math.min(cellWidth, cellHeight) * 1.35)
+        context.strokeStyle = Theme.primary
+        context.lineWidth = Math.max(2, radius * 0.24)
+        context.beginPath(); context.arc(enemyX, enemyY, radius, 0, Math.PI * 2); context.stroke()
+        context.fillStyle = Theme.primary
+        context.beginPath(); context.arc(enemyX, enemyY, radius * 0.28, 0, Math.PI * 2); context.fill()
+      }
+      for (let sparkIndex = 0; sparkIndex < root.controller.sparks.length; sparkIndex++) {
+        const point = root.sparkPoint(boardValue, root.controller.sparks[sparkIndex])
+        if (!point) continue
+        const sparkX = (point.x + 0.5) * cellWidth
+        const sparkY = (point.y + 0.5) * cellHeight
+        const sparkRadius = Math.max(4, Math.min(cellWidth, cellHeight))
+        context.fillStyle = Theme.primary
+        context.beginPath(); context.moveTo(sparkX, sparkY - sparkRadius); context.lineTo(sparkX + sparkRadius, sparkY); context.lineTo(sparkX, sparkY + sparkRadius); context.lineTo(sparkX - sparkRadius, sparkY); context.closePath(); context.fill()
+      }
+      const renderedPlayer = root.renderedPlayer(boardValue)
+      const playerX = (renderedPlayer.x + 0.5) * cellWidth
+      const playerY = (renderedPlayer.y + 0.5) * cellHeight
+      const playerSize = Math.max(6, Math.min(cellWidth, cellHeight) * 1.45)
+      context.shadowColor = Theme.signal; context.shadowBlur = 11
+      context.fillStyle = Theme.signal
+      context.fillRect(playerX - playerSize / 2, playerY - playerSize / 2, playerSize, playerSize)
+      context.shadowBlur = 0
+      context.strokeStyle = Theme.background; context.lineWidth = 1
+      context.strokeRect(playerX - playerSize * 0.25, playerY - playerSize * 0.25, playerSize * 0.5, playerSize * 0.5)
+      context.restore()
+    }
+  }
+
+  Rectangle {
+    anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: root.height * 0.024 }
+    width: retractLabel.implicitWidth + root.width * 0.045
+    height: retractLabel.implicitHeight + root.height * 0.018
+    color: Theme.background
+    border.color: "#8D6D35"
+    border.width: 1
+    visible: root.board && root.board.mode === "retracting"
+    Text {
+      id: retractLabel
+      anchors.centerIn: parent
+      text: "SPACE RELEASED · RETRACTING ×1.5"
+      color: Theme.signal
+      font.family: Theme.fontFamily; font.pixelSize: Math.max(11, root.height * 0.022); font.bold: true
+    }
+  }
+}
