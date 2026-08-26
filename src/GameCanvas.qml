@@ -12,8 +12,10 @@ Item {
   readonly property string patronName: controller && controller.round ? controller.round.name : "PATRON"
   readonly property bool showPatronBio: controller && controller.state === "playing"
     && controller.claimRatio > 0 && board && board.mode !== "retracting"
+  readonly property real playerVisualCells: 2.0
   property string loadedPortrait: ""
   property bool portraitFailed: false
+  property int _frameRevision: 0
   property var _cachedBoard: null
   property real _cachedClaimRatio: -1
   property var _claimedSpans: []
@@ -66,12 +68,6 @@ Item {
     const whole = Math.max(0, Math.ceil(seconds))
     return twoDigits(whole / 60) + ":" + twoDigits(whole % 60)
   }
-  function sparkPoint(boardValue, spark) {
-    if (!boardValue || !spark || !boardValue.boundaryPaths) return null
-    const path = boardValue.boundaryPaths[spark.path]
-    if (!path || !path.length) return null
-    return path[spark.index % path.length]
-  }
   function renderedPlayer(boardValue) {
     return BoardEngine.playerPosition(boardValue)
   }
@@ -91,7 +87,10 @@ Item {
 
   Connections {
     target: root.controller
-    function onFrameChanged() { canvas.requestPaint() }
+    function onFrameChanged() {
+      root._frameRevision++
+      canvas.requestPaint()
+    }
   }
 
   Connections {
@@ -265,37 +264,138 @@ Item {
             context.fillRect(trailX * cellWidth, trailY * cellHeight, cellWidth + 0.5, cellHeight + 0.5)
       context.shadowBlur = 0
 
-      for (let enemyIndex = 0; enemyIndex < root.controller.primaryEnemies.length; enemyIndex++) {
-        const enemy = root.controller.primaryEnemies[enemyIndex]
-        const enemyX = (enemy.x + 0.5) * cellWidth
-        const enemyY = (enemy.y + 0.5) * cellHeight
-        const radius = Math.max(5, Math.min(cellWidth, cellHeight) * 1.35)
-        context.strokeStyle = Theme.primary
-        context.lineWidth = Math.max(2, radius * 0.24)
-        context.beginPath(); context.arc(enemyX, enemyY, radius, 0, Math.PI * 2); context.stroke()
-        context.fillStyle = Theme.primary
-        context.beginPath(); context.arc(enemyX, enemyY, radius * 0.28, 0, Math.PI * 2); context.fill()
+      function polygon(centerX, centerY, radius, sides, rotation) {
+        context.beginPath()
+        for (let vertex = 0; vertex < sides; vertex++) {
+          const angle = rotation + vertex * Math.PI * 2 / sides
+          const x = centerX + Math.cos(angle) * radius
+          const y = centerY + Math.sin(angle) * radius
+          if (vertex === 0) context.moveTo(x, y)
+          else context.lineTo(x, y)
+        }
+        context.closePath()
       }
-      for (let sparkIndex = 0; sparkIndex < root.controller.sparks.length; sparkIndex++) {
-        const point = root.sparkPoint(boardValue, root.controller.sparks[sparkIndex])
-        if (!point) continue
-        const sparkX = (point.x + 0.5) * cellWidth
-        const sparkY = (point.y + 0.5) * cellHeight
-        const sparkRadius = Math.max(4, Math.min(cellWidth, cellHeight))
-        context.fillStyle = Theme.primary
-        context.beginPath(); context.moveTo(sparkX, sparkY - sparkRadius); context.lineTo(sparkX + sparkRadius, sparkY); context.lineTo(sparkX, sparkY + sparkRadius); context.lineTo(sparkX - sparkRadius, sparkY); context.closePath(); context.fill()
+
+      const effects = root.controller.activeEffects || ({})
+      const boss = root.controller.boss
+      if (boss) {
+        const bossX = (boss.x + 0.5) * cellWidth
+        const bossY = (boss.y + 0.5) * cellHeight
+        const bossRadius = Math.max(8, Math.min(cellWidth, cellHeight) * 1.75)
+        const bossRotation = root._frameRevision * 0.045
+        context.strokeStyle = effects.enemyFreezeMs > 0 ? Theme.signal
+          : (effects.enemySlowMs > 0 ? Theme.urgent : Theme.primary)
+        context.lineWidth = Math.max(2, bossRadius * 0.18)
+        context.shadowColor = context.strokeStyle
+        context.shadowBlur = 10
+        polygon(bossX, bossY, bossRadius, 8, bossRotation)
+        context.stroke()
+        polygon(bossX, bossY, bossRadius * 0.56, 8, -bossRotation)
+        context.stroke()
+        context.shadowBlur = 0
       }
-      const renderedPlayer = root.renderedPlayer(boardValue)
-      const playerX = (renderedPlayer.x + 0.5) * cellWidth
-      const playerY = (renderedPlayer.y + 0.5) * cellHeight
-      const playerSize = Math.max(6, Math.min(cellWidth, cellHeight) * 1.45)
-      context.shadowColor = Theme.signal; context.shadowBlur = 11
-      context.fillStyle = Theme.signal
-      context.fillRect(playerX - playerSize / 2, playerY - playerSize / 2, playerSize, playerSize)
-      context.shadowBlur = 0
-      context.strokeStyle = Theme.background; context.lineWidth = 1
-      context.strokeRect(playerX - playerSize * 0.25, playerY - playerSize * 0.25, playerSize * 0.5, playerSize * 0.5)
+
+      const minors = root.controller.minorEnemies || []
+      for (let minorIndex = 0; minorIndex < minors.length; minorIndex++) {
+        const minor = minors[minorIndex]
+        const minorX = (minor.x + 0.5) * cellWidth
+        const minorY = (minor.y + 0.5) * cellHeight
+        const minorRadius = Math.max(5, Math.min(cellWidth, cellHeight) * 0.92)
+        context.fillStyle = Theme.primary
+        polygon(minorX, minorY, minorRadius, 3 + minorIndex % 3,
+          root._frameRevision * -0.06 + minorIndex)
+        context.fill()
+        context.strokeStyle = Theme.background
+        context.lineWidth = Math.max(1, minorRadius * 0.12)
+        context.stroke()
+      }
+
+      const projectiles = root.controller.projectiles || []
+      const profile = root.controller.round ? root.controller.round.bossProfile : ""
+      for (let projectileIndex = 0; projectileIndex < projectiles.length; projectileIndex++) {
+        const shot = projectiles[projectileIndex]
+        const shotX = (shot.x + 0.5) * cellWidth
+        const shotY = (shot.y + 0.5) * cellHeight
+        const shotRadius = Math.max(3, Math.min(cellWidth, cellHeight) * 0.52)
+        context.fillStyle = Theme.urgent
+        context.strokeStyle = Theme.urgent
+        context.lineWidth = Math.max(1, shotRadius * 0.22)
+        if (shot.kind === "slow-field") {
+          const fieldRadius = Math.max(shotRadius * 2, (shot.radius || 2.5) * Math.min(cellWidth, cellHeight))
+          context.globalAlpha = 0.24
+          context.beginPath(); context.arc(shotX, shotY, fieldRadius, 0, Math.PI * 2); context.fill()
+          context.globalAlpha = 1
+          context.beginPath(); context.arc(shotX, shotY, fieldRadius, 0, Math.PI * 2); context.stroke()
+        } else if (profile === "cross" || profile === "cross-aimed") {
+          context.fillRect(shotX - shotRadius, shotY - shotRadius,
+            shotRadius * 2, shotRadius * 2)
+        } else if (profile === "x-burst" || profile === "x-homing") {
+          polygon(shotX, shotY, shotRadius * 1.25, 4, Math.PI / 4)
+          context.fill()
+        } else {
+          const heading = Math.atan2(shot.vy || 0, shot.vx || 1)
+          polygon(shotX, shotY, shotRadius * 1.35,
+            profile === "spread" ? 4 : 3, heading)
+          context.fill()
+        }
+      }
+
+      const item = root.controller.fieldItem
+      if (item) {
+        const itemLabels = {
+          "time": "+10",
+          "enemy-slow": "SLOW",
+          "enemy-freeze": "FREEZE",
+          "player-speed": "SPEED"
+        }
+        const itemX = (item.x + 0.5) * cellWidth
+        const itemY = (item.y + 0.5) * cellHeight
+        const label = itemLabels[item.kind] || "ITEM"
+        context.fillStyle = Theme.signal
+        context.strokeStyle = Theme.background
+        context.lineWidth = 3
+        context.textAlign = "center"
+        context.textBaseline = "middle"
+        context.font = "bold " + Math.max(9, Math.floor(Math.min(cellWidth, cellHeight) * 0.82))
+          + "px " + Theme.fontFamily
+        context.strokeText(label, itemX, itemY)
+        context.fillText(label, itemX, itemY)
+      }
       context.restore()
+    }
+  }
+
+  Rectangle {
+    id: playerAvatarFrame
+    objectName: "playerAvatarFrame"
+    property url avatarSource: Qt.resolvedUrl("../assets/portraits/dhh.png")
+    width: root.board ? canvas.width / Math.max(1, root.board.width) * root.playerVisualCells : 0
+    height: width
+    radius: width / 2
+    clip: true
+    border.width: Math.max(1, width * 0.10)
+    border.color: root.board && (root.board.mode === "retracting"
+      || (root.controller.activeEffects && root.controller.activeEffects.playerSlowMs > 0))
+      ? Theme.urgent : Theme.signal
+    visible: !!root.board
+    z: canvas.z + 1
+    x: {
+      const revision = root._frameRevision
+      if (!root.board) return canvas.x
+      const position = root.renderedPlayer(root.board)
+      return canvas.x + (position.x + 0.5) * canvas.width / root.board.width - width / 2
+    }
+    y: {
+      const revision = root._frameRevision
+      if (!root.board) return canvas.y
+      const position = root.renderedPlayer(root.board)
+      return canvas.y + (position.y + 0.5) * canvas.height / root.board.height - height / 2
+    }
+
+    Image {
+      anchors.fill: parent
+      source: parent.avatarSource
+      fillMode: Image.PreserveAspectCrop
     }
   }
 

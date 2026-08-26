@@ -28,11 +28,6 @@ QtObject {
   readonly property var projectiles: stage ? stage.projectiles : []
   readonly property var fieldItem: stage ? stage.item : null
   readonly property var activeEffects: stage ? stage.effects : ({})
-  readonly property var primaryEnemies: {
-    const revision = _stageRevision
-    return stage ? (stage.boss ? [stage.boss] : []).concat(stage.minors) : []
-  }
-  readonly property var sparks: []
 
   readonly property real fixedStepMilliseconds: 1000 / 60
   readonly property int maximumCatchUpSteps: 5
@@ -43,7 +38,6 @@ QtObject {
   property real _stateElapsedMilliseconds: 0
   property real _roundElapsedMilliseconds: 0
   property var _directionOrder: []
-  property int _stageRevision: 0
   property bool _hitGuarded: false
   property int _lastWarningSecond: 11
   property string _pausedState: "playing"
@@ -270,7 +264,6 @@ QtObject {
           const closure = BoardEngine.resolveClosure(board, stage.boss, stage.minors)
           claimRatio = closure.ratio
           const capture = GalsPanicEngine.resolveCapture(stage, closure.newlyClaimed, board.width)
-          _stageRevision++
           _applyItemEffect(capture.itemEffect)
           soundRequested("claim")
           if (_isRoundClear(claimRatio)) {
@@ -284,7 +277,7 @@ QtObject {
 
     const hazards = GalsPanicEngine.advance(board, stage, milliseconds,
       BoardEngine.playerPosition(board))
-    _stageRevision++
+    if (hazards.emitted > 0) soundRequested("attack")
     if (hazards.hit) _loseLife(false)
     else if (hazards.status === "player-slow")
       stage.effects.playerSlowMs = Math.max(stage.effects.playerSlowMs, 2500)
@@ -301,6 +294,8 @@ QtObject {
   }
 
   function _applyItemEffect(itemEffect) {
+    if (!itemEffect) return
+    soundRequested("item")
     if (itemEffect !== "time") return
     const nextRemaining = Math.min(190, secondsRemaining + 10)
     _roundElapsedMilliseconds = (round.seconds - nextRemaining) * 1000

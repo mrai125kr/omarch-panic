@@ -46,8 +46,11 @@ TestCase {
         property bool hudWarning: false
         property int lives: 3
         property bool showControlHint: true
-        property var primaryEnemies: []
-        property var sparks: []
+        property var boss: null
+        property var minorEnemies: []
+        property var projectiles: []
+        property var fieldItem: null
+        property var activeEffects: ({})
         property real _movementProgress: 0
         signal frameChanged()
         function _activeDirection() { return null }

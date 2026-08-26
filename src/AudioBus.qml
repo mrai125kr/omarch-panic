@@ -40,6 +40,16 @@ QtObject {
     source: Qt.resolvedUrl("../assets/audio/hit.wav")
     volume: 0.42
   }
+  property ManagedEffect attackCue: ManagedEffect {
+    cueName: "attack"
+    source: Qt.resolvedUrl("../assets/audio/attack.wav")
+    volume: 0.32
+  }
+  property ManagedEffect itemCue: ManagedEffect {
+    cueName: "item"
+    source: Qt.resolvedUrl("../assets/audio/item.wav")
+    volume: 0.36
+  }
   property ManagedEffect warningCue: ManagedEffect {
     cueName: "warning"
     source: Qt.resolvedUrl("../assets/audio/warning.wav")
@@ -90,6 +100,8 @@ QtObject {
     retractCue.stop()
     claimCue.stop()
     hitCue.stop()
+    attackCue.stop()
+    itemCue.stop()
     warningCue.stop()
     clearCue.stop()
     endingCue.stop()
@@ -121,6 +133,8 @@ QtObject {
       "retract": retractCue,
       "claim": claimCue,
       "hit": hitCue,
+      "attack": attackCue,
+      "item": itemCue,
       "warning": warningCue,
       "clear": clearCue,
       "ending": endingCue
