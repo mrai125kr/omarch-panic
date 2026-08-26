@@ -27,7 +27,7 @@ QtObject {
   readonly property real fixedStepMilliseconds: 1000 / 60
   readonly property int maximumCatchUpSteps: 5
   readonly property real playerSpeed: 30
-  readonly property real roundClearTarget: 0.95
+  readonly property real roundClearTarget: 0.80
 
   property real _accumulatedMilliseconds: 0
   property real _stateElapsedMilliseconds: 0

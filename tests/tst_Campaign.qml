@@ -24,6 +24,14 @@ TestCase {
     return createTemporaryObject(subject, this)
   }
 
+  function containsText(item, pattern) {
+    if (item && typeof item.text === "string" && pattern.test(item.text)) return true
+    const children = item && item.children ? item.children : []
+    for (let index = 0; index < children.length; index++)
+      if (containsText(children[index], pattern)) return true
+    return false
+  }
+
   function test_all_rounds_reach_ending_in_exact_order() {
     const expectedNames = [
       "Jason Fried", "Patrick Collison", "Drew Houston", "Jack Dorsey",
@@ -57,13 +65,13 @@ TestCase {
     compare(game.roundIndex, 1)
     compare(game.state, "round-intro")
     verify(game.board !== firstBoard)
-    compare(game.secondsRemaining, 80)
+    compare(game.secondsRemaining, 180)
 
     const secondBoard = game.board
     game.nextRound()
     compare(game.roundIndex, 1)
     verify(game.board === secondBoard)
-    compare(game.secondsRemaining, 80)
+    compare(game.secondsRemaining, 180)
   }
 
   function test_retry_never_changes_patron_and_resets_round() {
@@ -79,7 +87,7 @@ TestCase {
     compare(game.round.name, name)
     compare(game.state, "round-intro")
     compare(game.lives, 3)
-    compare(game.secondsRemaining, 68)
+    compare(game.secondsRemaining, 180)
     verify(game.board !== firstBoard)
   }
 
@@ -124,6 +132,19 @@ TestCase {
     verify(biography !== null)
     compare(biography.text,
       "Cofounder and CEO of Dropbox, making files easy to access across computers.")
+    screens.destroy()
+    wait(0)
+    screenController = null
+  }
+
+  function test_round_clear_omits_claim_result() {
+    const controller = makeGame()
+    controller.startCampaign()
+    controller.beginPlayForTest()
+    controller.clearRoundForTest()
+    screenController = controller
+    const screens = createTemporaryObject(screensSubject, this)
+    verify(!containsText(screens, /^CLAIMED?\s+\d+%$/))
     screens.destroy()
     wait(0)
     screenController = null

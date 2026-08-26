@@ -28,9 +28,9 @@ TestCase {
     compare(game.roundIndex, 0)
     compare(game.lives, 3)
     compare(game.state, "round-intro")
-    compare(game.secondsRemaining, 82)
+    compare(game.secondsRemaining, 180)
     compare(game.playerSpeed, 30)
-    compare(game.roundClearTarget, 0.95)
+    compare(game.roundClearTarget, 0.80)
   }
 
   function test_round_intro_transitions_after_one_point_five_seconds() {
@@ -100,7 +100,7 @@ TestCase {
     game.sparks = []
     game.pressKey(Qt.Key_Space)
     advanceFrames(game, 1100)
-    verify(game.secondsRemaining < 82)
+    verify(game.secondsRemaining < 180)
     game.releaseKey(Qt.Key_Space)
     const afterDrawing = game.secondsRemaining
     advanceFrames(game, 1100)
@@ -115,7 +115,7 @@ TestCase {
     game.startRound(9); game.beginPlayForTest()
     game.primaryEnemies = []
     game.sparks = []
-    advanceFrames(game, 45050)
+    game.advance(160050)
     verify(game.hudWarning)
     verify(game.secondsRemaining <= 20)
     advanceFrames(game, 9000)
@@ -134,7 +134,7 @@ TestCase {
     warningSpy.target = game
     game.startRound(9); game.beginPlayForTest()
 
-    game.advance(64000)
+    game.advance(179000)
 
     fuzzyCompare(game.secondsRemaining, 1, 0.001)
     verify(game.hudWarning)
@@ -158,7 +158,7 @@ TestCase {
     game.elapsedClock = fakeClock
     game._productionTick()
     game._productionTick()
-    fuzzyCompare(game.secondsRemaining, 81, 0.001)
+    fuzzyCompare(game.secondsRemaining, 179, 0.001)
     verify(game._accumulatedMilliseconds < game.fixedStepMilliseconds)
   }
 
@@ -181,15 +181,16 @@ TestCase {
     game.startRound(9); game.beginPlayForTest()
     game.primaryEnemies = []
     game.sparks = []
-    advanceFrames(game, 64000)
+    game.advance(179000)
     verify(game.speedMultiplier <= 1.35)
     verify(game.speedMultiplier > 1.3)
   }
 
-  function test_round_clear_threshold_is_exactly_ninety_five_percent() {
+  function test_round_clear_threshold_is_eighty_percent() {
     const game = makeGame()
-    verify(!game._isRoundClear(0.9499))
-    verify(game._isRoundClear(0.95))
+    compare(game.roundClearTarget, 0.80)
+    verify(!game._isRoundClear(0.7999))
+    verify(game._isRoundClear(0.80))
   }
 
   function test_held_space_rearms_after_non_clearing_closure() {

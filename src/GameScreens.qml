@@ -223,7 +223,6 @@ Item {
         font.family: Theme.fontFamily; font.pixelSize: Math.max(12, root.height * 0.018)
       }
       Item { width: 1; height: root.height * 0.018 }
-      Text { text: "CLAIMED " + Math.round(root.controller.claimRatio * 100) + "%"; color: Theme.primary; font.family: Theme.fontFamily; font.pixelSize: Math.max(17, root.height * 0.027); font.bold: true }
       Item { width: 1; height: root.height * 0.04 }
       Text { text: "SPACE · NEXT ROUND"; color: Theme.signal; font.family: Theme.fontFamily; font.pixelSize: Math.max(14, root.height * 0.023); font.bold: true }
     }

@@ -8,20 +8,35 @@ TestCase {
   function test_contract() {
     compare(RoundData.count(), 10)
     compare(RoundData.at(0).name, "Jason Fried")
-    compare(RoundData.at(0).seconds, 82)
+    compare(RoundData.at(0).seconds, 180)
     compare(RoundData.at(9).name, "DHH")
-    compare(RoundData.at(9).seconds, 65)
+    compare(RoundData.at(9).seconds, 180)
   }
 
-  function test_identity_and_difficulty() {
+  function test_identity() {
     const expectedHandles = ["@jasonfried", "@patrickc", "@drewhouston", "@jack",
       "@brendaniribe", "@eastdakota", "@MichaelDell", "@tobi", "@steipete", "@dhh"]
     for (let index = 0; index < RoundData.count(); index++) {
       const round = RoundData.at(index)
       compare(round.handle, expectedHandles[index])
       verify(RoundData.isValid(round))
-      verify(round.speedRamp >= 0 && round.speedRamp <= 0.35)
-      if (index > 0) verify(round.seconds < RoundData.at(index - 1).seconds)
+    }
+  }
+
+  function test_gals_panic_stage_contract() {
+    const expectedMinors = [2, 2, 2, 3, 3, 3, 3, 4, 4, 4]
+    const expectedProfiles = ["aimed", "spread", "cross", "homing", "slow-field",
+      "x-burst", "spawn-aimed", "cross-aimed", "x-homing", "rotation"]
+    for (let index = 0; index < RoundData.count(); index++) {
+      const round = RoundData.at(index)
+      compare(round.seconds, 180)
+      compare(round.minorEnemies, expectedMinors[index])
+      compare(round.bossProfile, expectedProfiles[index])
+      verify(round.bossSpeed > 0)
+      verify(round.minorSpeed > 0)
+      verify(round.attackIntervalMs >= 2200)
+      compare(round.itemIntervalMs, 15000)
+      verify(RoundData.isValid(round))
     }
   }
 
@@ -56,24 +71,13 @@ TestCase {
     verify(!RoundData.isValid(empty))
   }
 
-  function test_playtest_difficulty_curve() {
-    const expectedSeconds = [82, 80, 78, 76, 74, 72, 70, 68, 66, 65]
-    const expectedPrimary = [2, 2, 2, 2, 2, 2, 2, 2, 2, 2]
-    const expectedSparks = [1, 1, 1, 1, 1, 2, 2, 2, 2, 2]
-    const expectedRedirect = [0.16, 0.18, 0.20, 0.21, 0.22, 0.23, 0.24, 0.26, 0.28, 0.30]
-    const expectedTrailBias = [0.08, 0.08, 0.10, 0.12, 0.14, 0.16, 0.18, 0.21, 0.25, 0.30]
-    const expectedRamp = [0.22, 0.23, 0.24, 0.26, 0.28, 0.30, 0.31, 0.32, 0.34, 0.35]
-    for (let index = 0; index < RoundData.count(); index++) {
-      const round = RoundData.at(index)
-      compare(round.seconds, expectedSeconds[index])
-      compare(round.primaryEnemies, expectedPrimary[index])
-      compare(round.sparks, expectedSparks[index])
-      compare(round.redirectRate, expectedRedirect[index])
-      compare(round.trailBias, expectedTrailBias[index])
-      compare(round.speedRamp, expectedRamp[index])
-      verify(round.primaryEnemies <= 2)
-      verify(round.sparks <= 2)
-      verify(round.speedRamp <= 0.35)
+  function test_validation_requires_gals_panic_fields() {
+    const fields = ["minorEnemies", "bossProfile", "bossSpeed", "minorSpeed",
+      "attackIntervalMs", "itemIntervalMs"]
+    for (let index = 0; index < fields.length; index++) {
+      const incomplete = RoundData.at(0)
+      delete incomplete[fields[index]]
+      verify(!RoundData.isValid(incomplete))
     }
   }
 
