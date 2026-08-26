@@ -58,6 +58,22 @@ TestCase {
     compare(game.sparks.length, 0)
   }
 
+  function test_legacy_enemy_projection_refreshes_after_in_place_stage_mutation() {
+    const game = makeGame()
+    game.startCampaign(); game.beginPlayForTest()
+    const sameStage = game.stage
+    const previousCount = game.primaryEnemies.length
+    const addedMinor = { kind: "minor", x: 60, y: 34, vx: 1, vy: 0,
+      speed: 0, redirectMs: 100000, seed: 1 }
+    sameStage.minors.push(addedMinor)
+
+    game.advance(17)
+
+    verify(game.stage === sameStage)
+    compare(game.primaryEnemies.length, previousCount + 1)
+    verify(game.primaryEnemies[game.primaryEnemies.length - 1] === addedMinor)
+  }
+
   function test_round_intro_transitions_after_one_point_five_seconds() {
     const game = makeGame()
     game.startCampaign()
