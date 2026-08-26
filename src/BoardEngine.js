@@ -4,8 +4,18 @@ var UNCLAIMED = 0
 var CLAIMED = 1
 var TRAIL = 2
 
+function isFiniteInteger(value) {
+  return typeof value === "number" && isFinite(value) && Math.floor(value) === value
+}
+
 function createBoard(width, height, startX, startY) {
+  if (!isFiniteInteger(width) || !isFiniteInteger(height))
+    throw new Error("board dimensions must be finite integers")
   if (width < 4 || height < 4) throw new Error("board must be at least 4x4")
+  if (!isFiniteInteger(startX) || !isFiniteInteger(startY) ||
+      startX < 0 || startY < 0 || startX >= width || startY >= height ||
+      (startX !== 0 && startY !== 0 && startX !== width - 1 && startY !== height - 1))
+    throw new Error("start must be on claimed border")
   var cells = new Array(width * height).fill(UNCLAIMED)
   var board = {
     width: width, height: height, cells: cells,
@@ -16,7 +26,6 @@ function createBoard(width, height, startX, startY) {
   }
   for (var x = 0; x < width; x++) { setCell(board, x, 0, CLAIMED); setCell(board, x, height - 1, CLAIMED) }
   for (var y = 0; y < height; y++) { setCell(board, 0, y, CLAIMED); setCell(board, width - 1, y, CLAIMED) }
-  if (cellAt(board, startX, startY) !== CLAIMED) throw new Error("start must be on claimed border")
   return board
 }
 
@@ -43,7 +52,8 @@ function pressSpace(board) {
 }
 
 function releaseSpace(board) {
-  if (board.mode === "drawing" && board.trail.length > 0) board.mode = "retracting"
+  if (board.mode === "drawing")
+    board.mode = board.trail.length > 0 ? "retracting" : "boundary"
   return board.mode
 }
 

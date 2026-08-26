@@ -5,6 +5,16 @@ import "../src/BoardEngine.js" as BoardEngine
 TestCase {
   name: "BoardEngine"
 
+  function verifyBoardCreationThrows(width, height, startX, startY) {
+    let threw = false
+    try {
+      BoardEngine.createBoard(width, height, startX, startY)
+    } catch (error) {
+      threw = true
+    }
+    verify(threw)
+  }
+
   function test_outer_border_is_claimed() {
     const board = BoardEngine.createBoard(12, 8, 0, 3)
     compare(BoardEngine.cellAt(board, 0, 0), BoardEngine.CLAIMED)
@@ -22,13 +32,57 @@ TestCase {
     compare(board.mode, "drawing")
   }
 
-  function test_no_self_cross_or_direct_reverse() {
+  function test_rejects_direct_reverse_without_closing() {
     const board = BoardEngine.createBoard(12, 8, 0, 3)
     BoardEngine.pressSpace(board)
     BoardEngine.stepPlayer(board, 1, 0)
     BoardEngine.stepPlayer(board, 1, 0)
     verify(!BoardEngine.stepPlayer(board, -1, 0).moved)
     verify(!BoardEngine.stepPlayer(board, 0, 1).closed)
+  }
+
+  function test_release_before_first_trail_cell_cancels_drawing() {
+    const board = BoardEngine.createBoard(12, 8, 0, 3)
+    BoardEngine.pressSpace(board)
+    BoardEngine.releaseSpace(board)
+
+    compare(board.mode, "boundary")
+    verify(!BoardEngine.stepPlayer(board, 1, 0).moved)
+    compare(BoardEngine.cellAt(board, 1, 3), BoardEngine.UNCLAIMED)
+  }
+
+  function test_rejects_fractional_dimensions() {
+    verifyBoardCreationThrows(4.5, 8, 0, 3)
+    verifyBoardCreationThrows(12, 4.5, 0, 3)
+  }
+
+  function test_rejects_non_finite_dimensions() {
+    verifyBoardCreationThrows(Infinity, 8, 0, 3)
+    verifyBoardCreationThrows(12, NaN, 0, 3)
+  }
+
+  function test_rejects_out_of_bounds_start() {
+    verifyBoardCreationThrows(12, 8, -1, 3)
+    verifyBoardCreationThrows(12, 8, 12, 3)
+  }
+
+  function test_closure_reports_result_without_claimed_cell_in_trail() {
+    const board = BoardEngine.createBoard(12, 8, 0, 3)
+    BoardEngine.pressSpace(board)
+    BoardEngine.stepPlayer(board, 1, 0)
+    BoardEngine.stepPlayer(board, 0, -1)
+    BoardEngine.stepPlayer(board, 0, -1)
+
+    const result = BoardEngine.stepPlayer(board, 0, -1)
+    const trail = BoardEngine.trailCells(board)
+
+    compare(result.moved, true)
+    compare(result.closed, true)
+    compare(result.hit, false)
+    compare(result.reason, "closed")
+    compare(trail.length, 3)
+    compare(trail[2].x, 1)
+    compare(trail[2].y, 1)
   }
 
   function test_rejects_non_adjacent_active_trail_crossing() {
