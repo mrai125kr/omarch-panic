@@ -298,6 +298,59 @@ TestCase {
     compare(game._activeDirection().y, 0)
   }
 
+  function test_presentation_moves_on_each_sixteen_millisecond_callback() {
+    const game = makeGame()
+    game.startCampaign(); game.beginPlayForTest(); clearHazards(game)
+    const frameSpy = Qt.createQmlObject(
+      'import QtTest; SignalSpy { signalName: "frameChanged" }', this)
+    frameSpy.target = game
+    game.pressKey(Qt.Key_Up)
+    const authoritativeStart = BoardEngine.playerPosition(game.board).y
+    const positions = []
+
+    for (let frame = 0; frame < 60; frame++) {
+      game.advance(16)
+      positions.push(game.presentationPosition.y)
+    }
+
+    fuzzyCompare(BoardEngine.playerPosition(game.board).y,
+      authoritativeStart - 28.5, 0.001)
+    fuzzyCompare(positions[0], authoritativeStart, 0.001)
+    compare(frameSpy.count, 60)
+    for (let frame = 2; frame < positions.length; frame++)
+      verify(positions[frame] < positions[frame - 1] - 0.001,
+        "presentation plateau at callback " + frame)
+  }
+
+  function test_presentation_history_snaps_to_fresh_board_after_life_reset() {
+    const game = makeGame()
+    game.startCampaign(); game.beginPlayForTest(); clearHazards(game)
+    game.pressKey(Qt.Key_Up)
+    advanceFrames(game, 400)
+    const oldPresentedY = game.presentationPosition.y
+
+    game.loseLifeForTest()
+    game.advance(600)
+
+    compare(game.state, "round-intro")
+    const freshPosition = BoardEngine.playerPosition(game.board)
+    verify(Math.abs(oldPresentedY - freshPosition.y) > 1)
+    fuzzyCompare(game.presentationPosition.x, freshPosition.x, 0.0001)
+    fuzzyCompare(game.presentationPosition.y, freshPosition.y, 0.0001)
+    fuzzyCompare(game._presentationPreviousPosition.y, freshPosition.y, 0.0001)
+    fuzzyCompare(game._presentationCurrentPosition.y, freshPosition.y, 0.0001)
+  }
+
+  function test_fixed_step_does_not_recalculate_claim_ratio_without_closure() {
+    const game = makeGame()
+    game.startCampaign(); game.beginPlayForTest(); clearHazards(game)
+    BoardEngine.setCellForTest(game.board, 1, 1, 1)
+
+    game.advance(17)
+
+    compare(game.claimRatio, 0)
+  }
+
   function test_pressure_never_exceeds_engine_cap() {
     const game = makeGame()
     game.startRound(9); game.beginPlayForTest()

@@ -23,6 +23,7 @@ TestCase {
           player: ({ x: 0, y: 2 }), mode: "boundary", trail: [],
           lastDirection: ({ x: 0, y: 0 }), boundaryPaths: []
         })
+        property var presentationPosition: null
         property var round: null
         property string state: "playing"
         property int roundIndex: 0
@@ -50,6 +51,33 @@ TestCase {
     const position = canvas.renderedPlayer(board)
     fuzzyCompare(position.x, 1.75, 0.0001)
     fuzzyCompare(position.y, 3, 0.0001)
+  }
+
+  function test_rendered_player_prefers_controller_presentation_position() {
+    const canvas = createTemporaryObject(subject, this)
+    canvas.controller.presentationPosition = { x: 4.25, y: 1.5 }
+
+    const position = canvas.renderedPlayer(canvas.controller.board)
+
+    fuzzyCompare(position.x, 4.25, 0.0001)
+    fuzzyCompare(position.y, 1.5, 0.0001)
+  }
+
+  function test_partial_trail_uses_presented_fractional_draw_endpoint() {
+    const canvas = createTemporaryObject(subject, this)
+    const board = {
+      motion: { kind: "draw", from: { x: 2, y: 3 }, to: { x: 3, y: 3 }, t: 0.5 }
+    }
+    canvas.controller.presentationPosition = { x: 2.5, y: 3 }
+
+    const segment = canvas.partialTrail(board)
+
+    fuzzyCompare(segment.origin.x, 2, 0.0001)
+    fuzzyCompare(segment.origin.y, 3, 0.0001)
+    fuzzyCompare(segment.endpoint.x, 2.5, 0.0001)
+    fuzzyCompare(segment.endpoint.y, 3, 0.0001)
+    board.motion.kind = "boundary"
+    compare(canvas.partialTrail(board), null)
   }
 
   function test_player_marker_is_dhh_avatar_with_two_cell_visual() {

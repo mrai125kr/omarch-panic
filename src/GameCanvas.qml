@@ -69,7 +69,17 @@ Item {
     return twoDigits(whole / 60) + ":" + twoDigits(whole % 60)
   }
   function renderedPlayer(boardValue) {
+    if (controller && controller.presentationPosition)
+      return controller.presentationPosition
     return BoardEngine.playerPosition(boardValue)
+  }
+  function partialTrail(boardValue) {
+    if (!boardValue || !boardValue.motion || boardValue.motion.kind !== "draw")
+      return null
+    return {
+      origin: boardValue.motion.from,
+      endpoint: renderedPlayer(boardValue)
+    }
   }
   function loadPortrait() {
     portraitFailed = false
@@ -193,7 +203,6 @@ Item {
       const cellWidth = width / boardValue.width
       const cellHeight = height / boardValue.height
       const claimed = 1
-      const trail = 2
 
       context.save()
       context.beginPath()
@@ -258,10 +267,23 @@ Item {
       context.fillStyle = retracting ? Theme.signal : Theme.primary
       context.shadowColor = Theme.primary
       context.shadowBlur = retracting ? 13 : 7
-      for (let trailY = 0; trailY < boardValue.height; trailY++)
-        for (let trailX = 0; trailX < boardValue.width; trailX++)
-          if (boardValue.cells[trailY * boardValue.width + trailX] === trail)
-            context.fillRect(trailX * cellWidth, trailY * cellHeight, cellWidth + 0.5, cellHeight + 0.5)
+      for (let trailIndex = 0; trailIndex < boardValue.trail.length; trailIndex++) {
+        const trailPoint = boardValue.trail[trailIndex]
+        context.fillRect(trailPoint.x * cellWidth, trailPoint.y * cellHeight,
+          cellWidth + 0.5, cellHeight + 0.5)
+      }
+      const partial = root.partialTrail(boardValue)
+      if (partial) {
+        context.strokeStyle = context.fillStyle
+        context.lineWidth = Math.max(1, Math.min(cellWidth, cellHeight))
+        context.lineCap = "square"
+        context.beginPath()
+        context.moveTo((partial.origin.x + 0.5) * cellWidth,
+          (partial.origin.y + 0.5) * cellHeight)
+        context.lineTo((partial.endpoint.x + 0.5) * cellWidth,
+          (partial.endpoint.y + 0.5) * cellHeight)
+        context.stroke()
+      }
       context.shadowBlur = 0
 
       function polygon(centerX, centerY, radius, sides, rotation) {

@@ -43,6 +43,9 @@ QtObject {
   property string _pausedState: "playing"
   property real _stationaryMilliseconds: 0
   property var _roundStartCell: ({ x: 0, y: 0 })
+  property var _presentationPreviousPosition: null
+  property var _presentationCurrentPosition: null
+  property var presentationPosition: null
 
   signal frameChanged()
   signal soundRequested(string name)
@@ -79,6 +82,7 @@ QtObject {
     speedMultiplier = 1
     showControlHint = false
     _accumulatedMilliseconds = 0
+    _snapPresentation()
   }
 
   function startCampaign() {
@@ -115,6 +119,7 @@ QtObject {
     _stationaryMilliseconds = 0
     _roundStartCell = { x: board.player.x, y: board.player.y }
     showControlHint = roundIndex === 0
+    _snapPresentation()
   }
 
   function pressKey(key, autoRepeat) {
@@ -190,7 +195,8 @@ QtObject {
       _advanceStateTimer(milliseconds)
       return
     }
-    if (state === "playing" && !_advanceRoundClock(milliseconds)) {
+    const wasPlaying = state === "playing"
+    if (wasPlaying && !_advanceRoundClock(milliseconds)) {
       _accumulatedMilliseconds = 0
       frameChanged()
       return
@@ -204,6 +210,10 @@ QtObject {
     }
     if (steps === maximumCatchUpSteps && _accumulatedMilliseconds >= fixedStepMilliseconds)
       _accumulatedMilliseconds = _accumulatedMilliseconds % fixedStepMilliseconds
+    if (wasPlaying) {
+      if (state === "playing") _refreshPresentation()
+      frameChanged()
+    }
   }
 
   function _productionTick() {
@@ -243,6 +253,7 @@ QtObject {
   function _fixedStep(milliseconds) {
     if (state !== "playing") return
 
+    _presentationPreviousPosition = _presentationCurrentPosition
     const dt = milliseconds / 1000
     const normalDistance = playerSpeed * dt * _playerEffectMultiplier()
     let movedThisStep = false
@@ -272,7 +283,6 @@ QtObject {
           soundRequested("claim")
           if (_isRoundClear(claimRatio)) {
             _clearRound()
-            frameChanged()
             return
           }
         }
@@ -285,9 +295,34 @@ QtObject {
     if (hazards.hit) _loseLife(false)
     else if (hazards.status === "player-slow")
       stage.effects.playerSlowMs = Math.max(stage.effects.playerSlowMs, 2500)
-    claimRatio = BoardEngine.claimedRatio(board)
     _advanceControlHint(milliseconds, movedThisStep)
-    frameChanged()
+    if (state === "playing")
+      _presentationCurrentPosition = BoardEngine.playerPosition(board)
+  }
+
+  function _snapPresentation() {
+    const position = board ? BoardEngine.playerPosition(board) : null
+    _presentationPreviousPosition = position
+      ? { x: position.x, y: position.y } : null
+    _presentationCurrentPosition = position
+      ? { x: position.x, y: position.y } : null
+    presentationPosition = position
+      ? { x: position.x, y: position.y } : null
+  }
+
+  function _refreshPresentation() {
+    if (!_presentationPreviousPosition || !_presentationCurrentPosition) {
+      _snapPresentation()
+      return
+    }
+    const alpha = Math.max(0, Math.min(1,
+      _accumulatedMilliseconds / fixedStepMilliseconds))
+    presentationPosition = {
+      x: _presentationPreviousPosition.x +
+        (_presentationCurrentPosition.x - _presentationPreviousPosition.x) * alpha,
+      y: _presentationPreviousPosition.y +
+        (_presentationCurrentPosition.y - _presentationPreviousPosition.y) * alpha
+    }
   }
 
   function _advanceStateTimer(milliseconds) {
@@ -397,6 +432,7 @@ QtObject {
     soundRequested("hit")
     _stateElapsedMilliseconds = 0
     state = lives <= 0 ? "game-over" : "life-lost"
+    _snapPresentation()
   }
 
   function retryRound() {
@@ -409,6 +445,7 @@ QtObject {
     clearInput()
     soundRequested("clear")
     state = roundIndex === RoundData.count() - 1 ? "ending" : "round-clear"
+    _snapPresentation()
   }
 
   function nextRound() {
