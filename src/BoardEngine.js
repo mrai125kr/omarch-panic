@@ -230,13 +230,39 @@ function claimedRatio(board) {
   return claimed / ((board.width - 2) * (board.height - 2))
 }
 
-function resolveClosure(board, primaryEnemies) {
-  primaryEnemies = primaryEnemies || []
+function componentContaining(components, x, y) {
+  for (var componentIndex = 0; componentIndex < components.length; componentIndex++) {
+    var component = components[componentIndex]
+    for (var pointIndex = 0; pointIndex < component.length; pointIndex++)
+      if (component[pointIndex].x === x && component[pointIndex].y === y)
+        return componentIndex
+  }
+  return -1
+}
+
+function largestComponentIndex(components) {
+  var retainedIndex = -1
+  var retainedSize = -1
+  for (var componentIndex = 0; componentIndex < components.length; componentIndex++) {
+    if (components[componentIndex].length > retainedSize) {
+      retainedIndex = componentIndex
+      retainedSize = components[componentIndex].length
+    }
+  }
+  return retainedIndex
+}
+
+function resolveClosure(board, boss, minorEnemies) {
+  minorEnemies = minorEnemies || []
   var claimed = 0
   var removedEnemies = []
+  var newlyClaimed = {}
   for (var trailIndex = 0; trailIndex < board.trail.length; trailIndex++) {
     var trailPoint = board.trail[trailIndex]
-    if (cellAt(board, trailPoint.x, trailPoint.y) !== CLAIMED) claimed++
+    if (cellAt(board, trailPoint.x, trailPoint.y) !== CLAIMED) {
+      newlyClaimed[indexOf(board, trailPoint.x, trailPoint.y)] = true
+      claimed++
+    }
     setCell(board, trailPoint.x, trailPoint.y, CLAIMED)
   }
 
@@ -269,16 +295,10 @@ function resolveClosure(board, primaryEnemies) {
     }
   }
 
-  var retainedIndex = -1
-  var retainedSize = -1
-  for (var componentIndex = 0; componentIndex < components.length; componentIndex++) {
-    if (components[componentIndex].length > retainedSize) {
-      retainedIndex = componentIndex
-      retainedSize = components[componentIndex].length
-    }
-  }
+  var retainedIndex = boss
+    ? componentContaining(components, Math.round(boss.x), Math.round(boss.y)) : -1
+  if (retainedIndex < 0) retainedIndex = largestComponentIndex(components)
 
-  var newlyClaimed = {}
   for (var fillIndex = 0; fillIndex < components.length; fillIndex++) {
     if (fillIndex === retainedIndex) continue
     var filledComponent = components[fillIndex]
@@ -291,13 +311,13 @@ function resolveClosure(board, primaryEnemies) {
   }
 
   var enemyIndex = 0
-  while (enemyIndex < primaryEnemies.length) {
-    var enemy = primaryEnemies[enemyIndex]
+  while (enemyIndex < minorEnemies.length) {
+    var enemy = minorEnemies[enemyIndex]
     var enemyX = Math.round(enemy.x)
     var enemyY = Math.round(enemy.y)
     if (inBounds(board, enemyX, enemyY) && newlyClaimed[indexOf(board, enemyX, enemyY)]) {
       removedEnemies.push(enemy)
-      primaryEnemies.splice(enemyIndex, 1)
+      minorEnemies.splice(enemyIndex, 1)
     } else {
       enemyIndex++
     }
@@ -309,7 +329,8 @@ function resolveClosure(board, primaryEnemies) {
   board.lastDirection = { x: 0, y: 0 }
   board.claimedInterior = Math.round(claimedRatio(board) * (board.width - 2) * (board.height - 2))
   if (claimed > 0) board.boundaryPaths = rebuildBoundaryPath(board)
-  return { claimed: claimed, ratio: claimedRatio(board), removedEnemies: removedEnemies }
+  return { claimed: claimed, ratio: claimedRatio(board), removedEnemies: removedEnemies,
+    newlyClaimed: newlyClaimed }
 }
 
 function createPrimaryEnemy(x, y, vx, vy, speed) {

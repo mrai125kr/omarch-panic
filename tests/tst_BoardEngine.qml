@@ -308,21 +308,23 @@ TestCase {
     }
   }
 
-  function test_closure_keeps_largest_component_and_removes_captured_enemy_in_place() {
+  function test_closure_keeps_smaller_boss_component_and_removes_minor_from_claimed_side() {
     const board = BoardEngine.createBoard(10, 8, 0, 3)
     addVerticalTrail(board, 4)
-    const capturedEnemy = { x: 2, y: 3 }
-    const retainedEnemy = { x: 7, y: 4 }
-    const enemies = [capturedEnemy, retainedEnemy]
+    const boss = { x: 2, y: 3 }
+    const retainedMinor = { x: 2, y: 4 }
+    const capturedMinor = { x: 7, y: 4 }
+    const minors = [retainedMinor, capturedMinor]
 
-    const result = BoardEngine.resolveClosure(board, enemies)
+    const result = BoardEngine.resolveClosure(board, boss, minors)
 
-    compare(BoardEngine.cellAt(board, 2, 2), BoardEngine.CLAIMED)
-    compare(BoardEngine.cellAt(board, 7, 4), BoardEngine.UNCLAIMED)
-    compare(enemies.length, 1)
-    compare(enemies[0], retainedEnemy)
+    compare(BoardEngine.cellAt(board, 2, 2), BoardEngine.UNCLAIMED)
+    compare(BoardEngine.cellAt(board, 7, 4), BoardEngine.CLAIMED)
+    compare(minors.length, 1)
+    compare(minors[0], retainedMinor)
     compare(result.removedEnemies.length, 1)
-    compare(result.removedEnemies[0], capturedEnemy)
+    compare(result.removedEnemies[0], capturedMinor)
+    verify(result.newlyClaimed[4 * board.width + 7])
   }
 
   function test_equal_component_tie_keeps_first_discovered_component() {
@@ -331,7 +333,7 @@ TestCase {
     const rightEnemy = { x: 6, y: 3 }
     const enemies = [rightEnemy]
 
-    const result = BoardEngine.resolveClosure(board, enemies)
+    const result = BoardEngine.resolveClosure(board, null, enemies)
 
     compare(BoardEngine.cellAt(board, 2, 2), BoardEngine.UNCLAIMED)
     compare(BoardEngine.cellAt(board, 6, 2), BoardEngine.CLAIMED)
