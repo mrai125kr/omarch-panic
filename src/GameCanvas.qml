@@ -13,6 +13,7 @@ Item {
   readonly property bool showPatronBio: controller && controller.state === "playing"
     && controller.claimRatio > 0 && board && board.mode !== "retracting"
   readonly property real playerVisualCells: 2.0
+  readonly property real playfieldTopMargin: root.height * 0.115
   property string loadedPortrait: ""
   property bool portraitFailed: false
   property int _frameRevision: 0
@@ -116,6 +117,39 @@ Item {
       pulse: 0.55 + 0.45 * Math.sin(Number(revision || 0) * 0.35)
     }
   }
+  function telegraphPixelLayout(targetX, targetY, radius, labelWidth,
+      labelHeight, canvasWidth, canvasHeight) {
+    const crossExtent = radius * 1.32
+    const centerX = Math.max(crossExtent,
+      Math.min(canvasWidth - crossExtent, targetX))
+    const centerY = Math.max(crossExtent,
+      Math.min(canvasHeight - crossExtent, targetY))
+    const crossLeft = centerX - crossExtent
+    const crossRight = centerX + crossExtent
+    const crossTop = centerY - crossExtent
+    const crossBottom = centerY + crossExtent
+    const safeLabelWidth = Math.min(canvasWidth, Math.max(0, labelWidth))
+    const safeLabelHeight = Math.min(canvasHeight, Math.max(0, labelHeight))
+    const labelHalfWidth = safeLabelWidth / 2
+    const labelX = Math.max(labelHalfWidth,
+      Math.min(canvasWidth - labelHalfWidth, centerX))
+    const labelGap = Math.max(4, radius * 0.30)
+    const aboveTop = crossTop - labelGap - safeLabelHeight
+    const labelBelow = aboveTop < 0
+    const labelTop = labelBelow
+      ? Math.min(canvasHeight - safeLabelHeight, crossBottom + labelGap)
+      : aboveTop
+    return {
+      centerX: centerX, centerY: centerY,
+      crossLeft: crossLeft, crossRight: crossRight,
+      crossTop: crossTop, crossBottom: crossBottom,
+      labelX: labelX, labelY: labelTop,
+      labelLeft: labelX - labelHalfWidth,
+      labelRight: labelX + labelHalfWidth,
+      labelTop: labelTop, labelBottom: labelTop + safeLabelHeight,
+      labelBelow: labelBelow
+    }
+  }
   function loadPortrait() {
     portraitFailed = false
     if (!portraitSource) {
@@ -169,6 +203,7 @@ Item {
 
   Text {
     id: effectHud
+    objectName: "effectHud"
     anchors { horizontalCenter: parent.horizontalCenter; top: hud.bottom; topMargin: root.height * 0.008 }
     z: dynamicCanvas.z + 2
     text: {
@@ -246,7 +281,7 @@ Item {
   Canvas {
     id: staticCanvas
     objectName: "staticCanvas"
-    anchors { left: parent.left; right: parent.right; top: parent.top; bottom: parent.bottom; leftMargin: root.width * 0.095; rightMargin: root.width * 0.095; topMargin: root.height * 0.085; bottomMargin: root.height * 0.09 }
+    anchors { left: parent.left; right: parent.right; top: parent.top; bottom: parent.bottom; leftMargin: root.width * 0.095; rightMargin: root.width * 0.095; topMargin: root.playfieldTopMargin; bottomMargin: root.height * 0.09 }
     renderStrategy: Canvas.Cooperative
 
     onImageLoaded: {
@@ -335,7 +370,7 @@ Item {
   Canvas {
     id: dynamicCanvas
     objectName: "dynamicCanvas"
-    anchors { left: parent.left; right: parent.right; top: parent.top; bottom: parent.bottom; leftMargin: root.width * 0.095; rightMargin: root.width * 0.095; topMargin: root.height * 0.085; bottomMargin: root.height * 0.09 }
+    anchors { left: parent.left; right: parent.right; top: parent.top; bottom: parent.bottom; leftMargin: root.width * 0.095; rightMargin: root.width * 0.095; topMargin: root.playfieldTopMargin; bottomMargin: root.height * 0.09 }
     renderStrategy: Canvas.Cooperative
     z: staticCanvas.z + 1
 
@@ -423,32 +458,38 @@ Item {
         const targetX = (telegraph.x + 0.5) * cellWidth
         const targetY = (telegraph.y + 0.5) * cellHeight
         const radius = Math.max(9, Math.min(cellWidth, cellHeight) * (1.2 + telegraph.pulse * 0.7))
+        const labelFontSize = Math.max(10, Math.floor(radius * 0.72))
         context.save()
         context.globalAlpha = 0.62 + telegraph.pulse * 0.30
         context.strokeStyle = Theme.urgent
         context.fillStyle = Theme.urgent
         context.lineWidth = Math.max(2, radius * 0.12)
+        context.font = "bold " + labelFontSize + "px " + Theme.fontFamily
+        const measuredLabel = context.measureText(telegraph.label)
+        const labelWidth = measuredLabel && measuredLabel.width
+          ? measuredLabel.width : telegraph.label.length * labelFontSize * 0.65
+        const layout = root.telegraphPixelLayout(targetX, targetY, radius,
+          labelWidth, labelFontSize * 1.2, width, height)
         context.setLineDash([radius * 0.35, radius * 0.24])
         if (boss) {
           context.beginPath()
           context.moveTo((boss.x + 0.5) * cellWidth, (boss.y + 0.5) * cellHeight)
-          context.lineTo(targetX, targetY)
+          context.lineTo(layout.centerX, layout.centerY)
           context.stroke()
         }
         context.beginPath()
-        context.arc(targetX, targetY, radius, 0, Math.PI * 2)
+        context.arc(layout.centerX, layout.centerY, radius, 0, Math.PI * 2)
         context.stroke()
         context.setLineDash([])
         context.beginPath()
-        context.moveTo(targetX - radius * 1.25, targetY)
-        context.lineTo(targetX + radius * 1.25, targetY)
-        context.moveTo(targetX, targetY - radius * 1.25)
-        context.lineTo(targetX, targetY + radius * 1.25)
+        context.moveTo(layout.centerX - radius * 1.25, layout.centerY)
+        context.lineTo(layout.centerX + radius * 1.25, layout.centerY)
+        context.moveTo(layout.centerX, layout.centerY - radius * 1.25)
+        context.lineTo(layout.centerX, layout.centerY + radius * 1.25)
         context.stroke()
         context.textAlign = "center"
-        context.textBaseline = "bottom"
-        context.font = "bold " + Math.max(10, Math.floor(radius * 0.72)) + "px " + Theme.fontFamily
-        context.fillText(telegraph.label, targetX, targetY - radius * 1.45)
+        context.textBaseline = "top"
+        context.fillText(telegraph.label, layout.labelX, layout.labelY)
         context.restore()
       }
 

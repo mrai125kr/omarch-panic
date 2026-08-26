@@ -36,7 +36,9 @@ TestCase {
         property var minorEnemies: []
         property var projectiles: []
         property var fieldItem: null
-        property var activeEffects: ({})
+        property var activeEffects: ({
+          enemySlowMs: 5000, enemyFreezeMs: 0, playerSpeedMs: 0, playerSlowMs: 0
+        })
         property var telegraphTarget: null
         property string telegraphKind: ""
         signal frameChanged()
@@ -173,5 +175,54 @@ TestCase {
     compare(presentation.label, "SLOW FIELD")
     verify(presentation.pulse >= 0 && presentation.pulse <= 1)
     compare(canvas.telegraphPresentation(null, "aimed", 7), null)
+  }
+
+  function test_telegraph_pixel_layout_stays_inside_canvas_data() {
+    return [
+      { tag: "top", x: 100, y: 0, expectBelow: true },
+      { tag: "left", x: 0, y: 60, expectBelow: false },
+      { tag: "right", x: 200, y: 60, expectBelow: false },
+      { tag: "bottom", x: 100, y: 120, expectBelow: false }
+    ]
+  }
+
+  function test_telegraph_pixel_layout_stays_inside_canvas(data) {
+    const canvas = createTemporaryObject(subject, this)
+    const presentation = canvas.telegraphPresentation(
+      { x: data.x, y: data.y }, "slow-field", 0)
+    compare(presentation.label, "SLOW FIELD")
+
+    const layout = canvas.telegraphPixelLayout(
+      data.x, data.y, 10, 80, 12, 200, 120)
+
+    verify(layout.crossLeft >= 0)
+    verify(layout.crossRight <= 200)
+    verify(layout.crossTop >= 0)
+    verify(layout.crossBottom <= 120)
+    verify(layout.labelLeft >= 0)
+    verify(layout.labelRight <= 200)
+    verify(layout.labelTop >= 0)
+    verify(layout.labelBottom <= 120)
+    compare(layout.labelBelow, data.expectBelow)
+  }
+
+  function test_effect_hud_occupies_band_above_playfield() {
+    const gameCanvas = createTemporaryObject(subject, null)
+    const effectHud = findChild(gameCanvas, "effectHud")
+    const staticCanvas = findChild(gameCanvas, "staticCanvas")
+    verify(effectHud !== null)
+    verify(staticCanvas !== null)
+    compare(effectHud.text, "ENEMY SLOW 5.0s")
+    verify(effectHud.visible)
+
+    const heights = [480, 500]
+    for (let index = 0; index < heights.length; index++) {
+      gameCanvas.height = heights[index]
+      wait(0)
+      verify(effectHud.y + effectHud.height <= staticCanvas.y,
+        "effect HUD bottom " + (effectHud.y + effectHud.height)
+          + " overlaps playfield top " + staticCanvas.y
+          + " at height " + heights[index])
+    }
   }
 }
