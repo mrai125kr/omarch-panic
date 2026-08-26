@@ -117,7 +117,7 @@ QtObject {
     showControlHint = roundIndex === 0
   }
 
-  function pressKey(key) {
+  function pressKey(key, autoRepeat) {
     if (key === Qt.Key_Escape) {
       if (state === "playing") pause()
       else if (state === "paused") resume()
@@ -138,6 +138,7 @@ QtObject {
     }
     const direction = _directionForKey(key)
     if (!direction || state !== "playing") return
+    if (autoRepeat === true) return
     const directions = Object.assign({}, heldDirections)
     directions[key] = true
     heldDirections = directions
@@ -146,7 +147,7 @@ QtObject {
     _directionOrder = order
   }
 
-  function releaseKey(key) {
+  function releaseKey(key, autoRepeat) {
     if (key === Qt.Key_Space) {
       if (!spaceHeld) return
       spaceHeld = false
@@ -159,6 +160,7 @@ QtObject {
     }
     const direction = _directionForKey(key)
     if (!direction) return
+    if (autoRepeat === true) return
     const directions = Object.assign({}, heldDirections)
     delete directions[key]
     heldDirections = directions

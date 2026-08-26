@@ -254,7 +254,7 @@ Item {
           return
         }
         if (controller.state === "playing" && key !== Qt.Key_Return && key !== Qt.Key_Enter) {
-          controller.pressKey(key)
+          controller.pressKey(key, event.isAutoRepeat)
           event.accepted = true
         }
       }
@@ -266,7 +266,7 @@ Item {
           event.accepted = true
           return
         }
-        controller.releaseKey(key)
+        controller.releaseKey(key, event.isAutoRepeat)
         event.accepted = true
       }
 

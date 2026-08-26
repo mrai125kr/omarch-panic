@@ -279,6 +279,25 @@ TestCase {
     verify(BoardEngine.playerPosition(game.board).y < afterDown)
   }
 
+  function test_arrow_auto_repeat_does_not_steal_recent_physical_direction() {
+    const game = makeGame()
+    game.startCampaign(); game.beginPlaying()
+    game.pressKey(Qt.Key_Right, false)
+    game.pressKey(Qt.Key_Up, false)
+    game.pressKey(Qt.Key_Right, true)
+    compare(game._activeDirection().x, 0)
+    compare(game._activeDirection().y, -1)
+  }
+
+  function test_arrow_auto_repeat_release_does_not_clear_held_direction() {
+    const game = makeGame()
+    game.startCampaign(); game.beginPlaying()
+    game.pressKey(Qt.Key_Right, false)
+    game.releaseKey(Qt.Key_Right, true)
+    compare(game._activeDirection().x, 1)
+    compare(game._activeDirection().y, 0)
+  }
+
   function test_pressure_never_exceeds_engine_cap() {
     const game = makeGame()
     game.startRound(9); game.beginPlayForTest()
