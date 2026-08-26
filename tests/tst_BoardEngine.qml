@@ -83,9 +83,8 @@ TestCase {
 
   function test_rejects_direct_reverse_without_closing() {
     const board = BoardEngine.createBoard(12, 8, 0, 3)
-    BoardEngine.pressSpace(board)
-    BoardEngine.stepPlayer(board, 1, 0, true)
-    BoardEngine.stepPlayer(board, 1, 0, true)
+    BoardEngine.advancePlayer(board, 1, 0, 0.5, true)
+    BoardEngine.advancePlayer(board, 1, 0, 1, true)
     verify(!BoardEngine.stepPlayer(board, -1, 0).moved)
     verify(!BoardEngine.stepPlayer(board, 0, 1).closed)
   }
@@ -117,19 +116,18 @@ TestCase {
 
   function test_closure_reports_result_without_claimed_cell_in_trail() {
     const board = BoardEngine.createBoard(12, 8, 0, 3)
-    BoardEngine.pressSpace(board)
-    BoardEngine.stepPlayer(board, 1, 0, true)
-    BoardEngine.stepPlayer(board, 0, -1)
-    BoardEngine.stepPlayer(board, 0, -1)
+    BoardEngine.advancePlayer(board, 1, 0, 0.5, true)
+    BoardEngine.advancePlayer(board, 0, -1, 1)
+    BoardEngine.advancePlayer(board, 0, -1, 1)
 
-    const result = BoardEngine.stepPlayer(board, 0, -1)
+    const result = BoardEngine.advancePlayer(board, 0, -1, 0.5)
     const trail = BoardEngine.trailCells(board)
 
     compare(result.moved, true)
     compare(result.closed, true)
     compare(result.hit, false)
     compare(result.reason, "closed")
-    compare(board.mode, "boundary")
+    compare(board.mode, "closing")
     compare(trail.length, 3)
     compare(trail[2].x, 1)
     compare(trail[2].y, 1)
@@ -137,11 +135,10 @@ TestCase {
 
   function test_rejects_non_adjacent_active_trail_crossing() {
     const board = BoardEngine.createBoard(12, 8, 0, 3)
-    BoardEngine.pressSpace(board)
-    BoardEngine.stepPlayer(board, 1, 0, true)
-    BoardEngine.stepPlayer(board, 1, 0, true)
-    BoardEngine.stepPlayer(board, 0, -1)
-    BoardEngine.stepPlayer(board, -1, 0)
+    BoardEngine.advancePlayer(board, 1, 0, 0.5, true)
+    BoardEngine.advancePlayer(board, 1, 0, 1, true)
+    BoardEngine.advancePlayer(board, 0, -1, 1)
+    BoardEngine.advancePlayer(board, -1, 0, 1)
 
     const trailLength = BoardEngine.trailCells(board).length
     const result = BoardEngine.stepPlayer(board, 0, 1)
@@ -154,32 +151,231 @@ TestCase {
 
   function drawingBoard() {
     const board = BoardEngine.createBoard(12, 8, 0, 3)
-    BoardEngine.pressSpace(board)
-    BoardEngine.stepPlayer(board, 1, 0, true)
-    BoardEngine.stepPlayer(board, 1, 0)
-    BoardEngine.stepPlayer(board, 1, 0)
-    BoardEngine.stepPlayer(board, 1, 0)
+    BoardEngine.advancePlayer(board, 1, 0, 0.5, true)
+    BoardEngine.advancePlayer(board, 1, 0, 1)
+    BoardEngine.advancePlayer(board, 1, 0, 1)
+    BoardEngine.advancePlayer(board, 1, 0, 1)
     return board
+  }
+
+  function boundarySnapshot(board) {
+    const segment = board.contour.segments[board.boundary.segmentIndex]
+    return {
+      segmentIndex: board.boundary.segmentIndex,
+      offset: board.boundary.offset,
+      edgeKey: segment.key,
+      startPort: segment.startPort,
+      endPort: segment.endPort
+    }
+  }
+
+  function verifySamePoint(actual, expected) {
+    fuzzyCompare(actual.x, expected.x, 0.000001)
+    fuzzyCompare(actual.y, expected.y, 0.000001)
+  }
+
+  function test_start_connector_release_repress_and_retraction_matrix() {
+    const progressValues = [0, 0.0001, 0.5, 0.9999, 1]
+    for (let index = 0; index < progressValues.length; index++) {
+      const progress = progressValues[index]
+      const board = BoardEngine.createBoard(8, 8, 0, 3)
+      const origin = boundarySnapshot(board)
+
+      BoardEngine.advancePlayer(board, 1, 0, progress * 0.5, true)
+      const releasedAt = BoardEngine.playerPosition(board)
+      compare(board.mode, "drawing")
+      verify(board.connector !== null)
+      compare(board.trail.length, progress === 1 ? 1 : 0)
+
+      BoardEngine.releaseSpace(board)
+      const reverseDistance = Math.min(progress * 0.5, 0.1 * 1.5)
+      BoardEngine.advanceRetraction(board, 0.1)
+      const reversedAt = BoardEngine.playerPosition(board)
+      fuzzyCompare(releasedAt.x - reversedAt.x, reverseDistance, 0.000001)
+      fuzzyCompare(releasedAt.y, reversedAt.y, 0.000001)
+
+      BoardEngine.pressSpace(board)
+      verifySamePoint(BoardEngine.playerPosition(board), reversedAt)
+      BoardEngine.releaseSpace(board)
+      BoardEngine.advanceRetraction(board, 10)
+      compare(board.mode, "boundary")
+      compare(board.trail.length, 0)
+      compare(board.boundary.segmentIndex, origin.segmentIndex)
+      fuzzyCompare(board.boundary.offset, origin.offset, 0.000001)
+      const restored = board.contour.segments[board.boundary.segmentIndex]
+      compare(restored.key, origin.edgeKey)
+      compare(restored.startPort, origin.startPort)
+      compare(restored.endPort, origin.endPort)
+    }
+  }
+
+  function test_start_alignment_finishes_at_midpoint_and_restores_exact_port() {
+    const board = BoardEngine.createBoard(8, 8, 0, 3)
+    BoardEngine.setBoundaryPositionForTest(board, board.boundary.segmentIndex, 0.2)
+    const origin = boundarySnapshot(board)
+    const segment = board.contour.segments[origin.segmentIndex]
+    const direction = {
+      x: segment.unclaimedX - segment.claimedX,
+      y: segment.unclaimedY - segment.claimedY
+    }
+
+    BoardEngine.advancePlayer(board, direction.x, direction.y, 0.3, true)
+    compare(board.motion.kind, "start-connector")
+    verifySamePoint(BoardEngine.playerPosition(board), board.connector.start.from)
+    BoardEngine.advancePlayer(board, direction.x, direction.y, 0.5, true)
+    compare(board.trail.length, 1)
+
+    BoardEngine.releaseSpace(board)
+    BoardEngine.advanceRetraction(board, 10)
+    compare(board.boundary.segmentIndex, origin.segmentIndex)
+    fuzzyCompare(board.boundary.offset, 0.2, 0.000001)
+    compare(board.originBoundary.edgeKey, origin.edgeKey)
+    compare(board.originBoundary.portFrom, origin.startPort)
+    compare(board.originBoundary.portTo, origin.endPort)
+  }
+
+  function test_trail_motion_release_repress_matrix_has_no_duplicates() {
+    const progressValues = [0, 0.0001, 0.5, 0.9999, 1]
+    for (let index = 0; index < progressValues.length; index++) {
+      const progress = progressValues[index]
+      const board = BoardEngine.createBoard(8, 8, 0, 3)
+      BoardEngine.advancePlayer(board, 1, 0, 0.5, true)
+      BoardEngine.advancePlayer(board, 1, 0, progress, true)
+      const before = BoardEngine.playerPosition(board)
+      const beforeTrail = BoardEngine.trailCells(board)
+
+      BoardEngine.releaseSpace(board)
+      BoardEngine.advanceRetraction(board, 0.1)
+      const reversed = BoardEngine.playerPosition(board)
+      const expectedReverse = 0.15
+      fuzzyCompare(before.x - reversed.x, expectedReverse, 0.000001)
+      BoardEngine.pressSpace(board)
+      verifySamePoint(BoardEngine.playerPosition(board), reversed)
+      BoardEngine.advancePlayer(board, 1, 0, expectedReverse)
+      verifySamePoint(BoardEngine.playerPosition(board), before)
+      compare(BoardEngine.trailCells(board).length, beforeTrail.length)
+      const seen = ({})
+      for (let trailIndex = 0; trailIndex < board.trail.length; trailIndex++) {
+        const key = board.trail[trailIndex].x + "," + board.trail[trailIndex].y
+        verify(!seen[key])
+        seen[key] = true
+      }
+    }
+  }
+
+  function finalConnectorBoard(progress) {
+    const board = BoardEngine.createBoard(8, 8, 0, 3)
+    BoardEngine.advancePlayer(board, 1, 0, 0.5, true)
+    for (let step = 0; step < 5; step++)
+      BoardEngine.advancePlayer(board, 1, 0, 1, true)
+    BoardEngine.advancePlayer(board, 1, 0, progress * 0.5, true)
+    return board
+  }
+
+  function test_final_connector_release_repress_and_retraction_matrix() {
+    const progressValues = [0, 0.0001, 0.5, 0.9999]
+    for (let index = 0; index < progressValues.length; index++) {
+      const progress = progressValues[index]
+      const board = finalConnectorBoard(progress)
+      const before = BoardEngine.playerPosition(board)
+      compare(board.connector.final.kind, "final")
+
+      BoardEngine.releaseSpace(board)
+      BoardEngine.advanceRetraction(board, 0.1)
+      const reversed = BoardEngine.playerPosition(board)
+      const expectedReverse = 0.15
+      fuzzyCompare(before.x - reversed.x, expectedReverse, 0.000001)
+      BoardEngine.pressSpace(board)
+      verifySamePoint(BoardEngine.playerPosition(board), reversed)
+      BoardEngine.advancePlayer(board, 1, 0, expectedReverse)
+      verifySamePoint(BoardEngine.playerPosition(board), before)
+    }
+  }
+
+  function segmentWithInwardDirection(board, dx, dy) {
+    for (let index = 0; index < board.contour.segments.length; index++) {
+      const segment = board.contour.segments[index]
+      const centered = dx !== 0 ? segment.unclaimedY === 3
+                                : segment.unclaimedX === 3
+      if (centered && segment.unclaimedX - segment.claimedX === dx
+          && segment.unclaimedY - segment.claimedY === dy)
+        return index
+    }
+    return -1
+  }
+
+  function test_closure_rebinds_on_rebuilt_contour_from_all_directions() {
+    const directions = [
+      { x: 1, y: 0 }, { x: -1, y: 0 },
+      { x: 0, y: 1 }, { x: 0, y: -1 }
+    ]
+    for (let directionIndex = 0; directionIndex < directions.length;
+         directionIndex++) {
+      const direction = directions[directionIndex]
+      for (let retainedSide = -1; retainedSide <= 1; retainedSide += 2) {
+        const board = BoardEngine.createBoard(8, 8, 0, 3)
+        const segmentIndex = segmentWithInwardDirection(board,
+          direction.x, direction.y)
+        verify(segmentIndex >= 0)
+        BoardEngine.setBoundaryPositionForTest(board, segmentIndex, 0.5)
+        const beforeRatio = BoardEngine.claimedRatio(board)
+        const beforeRevision = board.topologyRevision
+        const closure = BoardEngine.advancePlayer(board, direction.x,
+          direction.y, 20, true)
+        verify(closure.closed)
+
+        const final = board.connector.final
+        const boss = direction.x !== 0
+          ? { x: 3, y: retainedSide < 0 ? 1 : 6 }
+          : { x: retainedSide < 0 ? 1 : 6, y: 3 }
+        const result = BoardEngine.resolveClosure(board, boss, [])
+
+        verify(result.ratio > beforeRatio)
+        compare(board.topologyRevision, beforeRevision + 1)
+        verify(BoardEngine.boundaryStateIsValid(board))
+        verify(BoardEngine.pointIsOnContour(board,
+          BoardEngine.playerPosition(board)))
+        const rebound = board.contour.segments[board.boundary.segmentIndex]
+        compare(board.boundary.offset, 0.5)
+        if (direction.x !== 0)
+          verify((rebound.unclaimedY - final.unclaimedY) * retainedSide > 0)
+        else
+          verify((rebound.unclaimedX - final.unclaimedX) * retainedSide > 0)
+      }
+    }
+  }
+
+  function test_active_trail_segments_include_connectors_and_fractional_motion() {
+    const board = BoardEngine.createBoard(8, 8, 0, 3)
+    BoardEngine.advancePlayer(board, 1, 0, 0.25, true)
+    let segments = BoardEngine.activeTrailSegments(board)
+    compare(segments.length, 1)
+    fuzzyCompare(segments[0].x2 - segments[0].x1, 0.25, 0.000001)
+
+    BoardEngine.advancePlayer(board, 1, 0, 0.75, true)
+    segments = BoardEngine.activeTrailSegments(board)
+    compare(segments.length, 2)
+    fuzzyCompare(segments[0].x2 - segments[0].x1, 0.5, 0.000001)
+    fuzzyCompare(segments[1].x2 - segments[1].x1, 0.5, 0.000001)
   }
 
   function test_partial_first_edge_release_reverses_continuously_at_one_point_five() {
     const board = BoardEngine.createBoard(12, 8, 0, 3)
-    BoardEngine.pressSpace(board)
-    BoardEngine.advancePlayer(board, 1, 0, 0.8, true)
-    fuzzyCompare(BoardEngine.playerPosition(board).x, 1, 0.0001)
-    fuzzyCompare(BoardEngine.playerPosition(board).y, 3.1, 0.0001)
+    BoardEngine.advancePlayer(board, 1, 0, 0.4, true)
+    fuzzyCompare(BoardEngine.playerPosition(board).x, 1.4, 0.0001)
+    fuzzyCompare(BoardEngine.playerPosition(board).y, 3.5, 0.0001)
 
     BoardEngine.releaseSpace(board)
     compare(board.mode, "retracting")
     BoardEngine.advanceRetraction(board, 0.2)
-    fuzzyCompare(BoardEngine.playerPosition(board).x, 1, 0.0001)
-    fuzzyCompare(BoardEngine.playerPosition(board).y, 3.25, 0.0001)
+    fuzzyCompare(BoardEngine.playerPosition(board).x, 1.1, 0.0001)
+    fuzzyCompare(BoardEngine.playerPosition(board).y, 3.5, 0.0001)
     compare(board.trail.length, 0)
   }
 
   function test_repress_during_partial_draw_has_no_jump_and_resumes_same_edge() {
     const board = BoardEngine.createBoard(12, 8, 0, 3)
-    BoardEngine.pressSpace(board)
+    BoardEngine.advancePlayer(board, 1, 0, 0.5, true)
     BoardEngine.advancePlayer(board, 1, 0, 0.8, true)
     BoardEngine.releaseSpace(board)
     BoardEngine.advanceRetraction(board, 0.2)
@@ -188,9 +384,9 @@ TestCase {
     compare(board.mode, "drawing")
     fuzzyCompare(BoardEngine.playerPosition(board).x, before.x, 0.0001)
     BoardEngine.advancePlayer(board, 0, -1, 0.5)
-    compare(board.player.x, 1)
-    compare(board.trail.length, 1)
-    fuzzyCompare(BoardEngine.playerPosition(board).x, 1, 0.0001)
+    compare(board.player.x, 2)
+    compare(board.trail.length, 2)
+    fuzzyCompare(BoardEngine.playerPosition(board).x, 2.5, 0.0001)
   }
 
   function test_repress_during_partial_backtrack_unwinds_before_new_direction() {
@@ -202,10 +398,10 @@ TestCase {
     BoardEngine.pressSpace(board)
     fuzzyCompare(BoardEngine.playerPosition(board).x, before.x, 0.0001)
     BoardEngine.advancePlayer(board, 0, -1, 0.6)
-    fuzzyCompare(BoardEngine.playerPosition(board).x, 4, 0.0001)
+    fuzzyCompare(BoardEngine.playerPosition(board).x, 4.5, 0.0001)
     compare(board.trail.length, 4)
     BoardEngine.advancePlayer(board, 0, -1, 0.5)
-    fuzzyCompare(BoardEngine.playerPosition(board).y, 2.5, 0.0001)
+    fuzzyCompare(BoardEngine.playerPosition(board).y, 3, 0.0001)
   }
 
   function test_repeated_release_repress_preserves_position_and_history() {
@@ -236,26 +432,26 @@ TestCase {
 
   function test_direction_change_applies_after_latched_edge() {
     const board = BoardEngine.createBoard(12, 8, 0, 3)
-    BoardEngine.pressSpace(board)
+    BoardEngine.advancePlayer(board, 1, 0, 0.5, true)
     BoardEngine.advancePlayer(board, 1, 0, 0.6, true)
     BoardEngine.advancePlayer(board, 0, -1, 0.6)
-    compare(board.player.x, 1)
+    compare(board.player.x, 2)
     compare(board.player.y, 3)
-    fuzzyCompare(BoardEngine.playerPosition(board).y, 2.8, 0.0001)
+    fuzzyCompare(BoardEngine.playerPosition(board).y, 3.3, 0.0001)
   }
 
   function test_closure_occurs_only_when_claimed_edge_commits() {
     const board = BoardEngine.createBoard(12, 8, 0, 3)
-    BoardEngine.pressSpace(board)
-    BoardEngine.advancePlayer(board, 1, 0, 1, true)
+    BoardEngine.advancePlayer(board, 1, 0, 0.5, true)
     BoardEngine.advancePlayer(board, 0, -1, 1)
     BoardEngine.advancePlayer(board, 0, -1, 1)
-    const partial = BoardEngine.advancePlayer(board, 0, -1, 0.99)
+    const partial = BoardEngine.advancePlayer(board, 0, -1, 0.49)
     verify(!partial.closed)
     compare(board.player.y, 1)
     const committed = BoardEngine.advancePlayer(board, 1, 0, 0.01)
     verify(committed.closed)
-    compare(board.player.y, 0)
+    compare(board.player.y, 1)
+    verifySamePoint(BoardEngine.playerPosition(board), board.connector.final.to)
   }
 
   function test_full_retraction_restores_origin() {
