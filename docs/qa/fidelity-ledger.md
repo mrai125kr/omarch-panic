@@ -14,6 +14,10 @@ Live captures:
 - `/tmp/omarch-panic-palette-bridge-test.png` — temporary purple palette pushed through the shell theme IPC
 - `/tmp/omarch-panic-palette-bridge-restored.png` — original palette restored after the live binding check
 - `/tmp/omarch-panic-task7a-live-smoke-refreshed.png` — accepted direct 1200×750 implementation capture after the live gameplay-tuning reload; source for `preview.webp`
+- `/tmp/omarch-panic-qa-16x9-gameplay-claimed.png` — enabled-overlay Round 1 gameplay at 1280×720 after a live 2% claim
+- `/tmp/omarch-panic-qa-16x10-gameplay-claimed-final.png` — enabled-overlay Round 1 gameplay at 1200×750
+- `/tmp/omarch-panic-qa-mask-harness-16x9.png` — installed-renderer Round 1 mask inspection at 1280×720 and 16% claimed
+- `/tmp/omarch-panic-qa-mask-harness-16x10.png` — installed-renderer Round 1 mask inspection at 1200×750 and 16% claimed
 
 The live desktop was 1920×1080. Each full-output capture was normalized to the
 accepted concept's 1600×1000 comparison size for a like-for-like QA view.
@@ -50,9 +54,17 @@ the shipped overlay produced these captures:
 
 | Viewport class | Live window evidence | Centered 16:10 game root | Result |
 |---|---|---|---|
-| 16:9 | `/tmp/omarch-panic-qa-16x9.png`, 1280×720 | 1152×720 at x=64 | Title, rule, controls, and minimum type remained readable and unclipped; both side letterboxes matched `rgb(6,11,30)`, the active background role. |
-| 16:10 | `/tmp/omarch-panic-qa-16x10.png`, 1200×750 | 1200×750 at x=0 | Default composition filled the viewport at the exact intended ratio with no clipping. |
+| 16:9 | `/tmp/omarch-panic-qa-16x9-gameplay-claimed.png`, enabled overlay at 1280×720; `/tmp/omarch-panic-qa-mask-harness-16x9.png`, installed renderer at the same size | 1152×720 at x=64 | Actual Round 1 HUD, board, two primaries, boundary spark, player, and minimum type remained readable and unclipped. The enabled overlay records a successful 2% top-left claim. The installed-renderer capture expands the same claim-mask path to 16%, making Jason Fried's bundled portrait, horizontal scanlines, and cell-aligned mask edges unambiguous. Enabled-overlay side letterboxes matched the active `rgb(6,11,30)` background; harness letterbox and board background both sampled the documented fallback `rgb(11,9,18)`. |
+| 16:10 | `/tmp/omarch-panic-qa-16x10-gameplay-claimed-final.png`, enabled overlay at 1200×750; `/tmp/omarch-panic-qa-mask-harness-16x10.png`, installed renderer at the same size | 1200×750 at x=0 | Actual Round 1 HUD, board, two primaries, boundary spark, player, and type remained unclipped at the default ratio. The installed-renderer capture shows the same 16% claimed strip with the portrait and scanlines ending exactly on claimed-cell boundaries; there is no unintended outer letterbox at 16:10. |
 | Ultrawide | `/tmp/omarch-panic-qa-ultrawide-playing.png`, 1800×750 | 1200×750 at x=300 | Live Round 1 HUD, board, hint, player, two primaries, spark, and mask grid stayed centered and aligned; 300 px side letterboxes matched the active background. |
+
+The mask-only correction used a temporary `/tmp` QML harness that imported the
+final installed `GameController`, `GameCanvas`, `Theme`, Round 1 data, and bundled
+Jason Fried portrait. It set `autoTick: false`, entered play through the existing
+read-only test gate, and changed only its in-memory board to a connected 16%
+claimed strip. It added no file to the plugin, did not modify production or test
+hook exposure, made no network or process call from plugin code, and was
+terminated immediately after both live Wayland captures.
 
 Focus was moved from the live ultrawide gameplay viewport to another client and
 back. `/tmp/omarch-panic-qa-focus-pause.png` shows the expected local `PAUSED`
