@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Hyprland
+import qs.Commons as Commons
 import "src"
 
 Item {
@@ -11,6 +12,20 @@ Item {
   property bool opened: false
   property var launchPayload: ({})
   property var targetScreen: null
+  property bool closing: false
+  property int initialWindowWidth: 1200
+  property int initialWindowHeight: 750
+  property size effectiveMinimumSize: Qt.size(800, 500)
+  property int usableX: 0
+  property int usableY: 0
+  property int usableWidth: 1200
+  property int usableHeight: 750
+
+  Binding { target: Theme; property: "shellPaletteAvailable"; value: true }
+  Binding { target: Theme; property: "shellBackground"; value: Commons.Color.background }
+  Binding { target: Theme; property: "shellForeground"; value: Commons.Color.foreground }
+  Binding { target: Theme; property: "shellAccent"; value: Commons.Color.accent }
+  Binding { target: Theme; property: "shellUrgent"; value: Commons.Color.urgent }
 
   function focusedScreen() {
     const focusedName = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : ""
@@ -18,6 +33,28 @@ Item {
     for (let index = 0; index < screens.length; index++)
       if (screens[index] && screens[index].name === focusedName) return screens[index]
     return screens.length > 0 ? screens[0] : null
+  }
+
+  function configureWindowGeometry() {
+    const monitor = Hyprland.monitorFor(root.targetScreen) || Hyprland.focusedMonitor
+    const screenWidth = monitor ? monitor.width : (root.targetScreen ? root.targetScreen.width : 1200)
+    const screenHeight = monitor ? monitor.height : (root.targetScreen ? root.targetScreen.height : 750)
+    const reserved = monitor && monitor.lastIpcObject && monitor.lastIpcObject.reserved
+      ? monitor.lastIpcObject.reserved : [0, 0, 0, 0]
+    const left = Math.max(0, Number(reserved[0]) || 0)
+    const top = Math.max(0, Number(reserved[1]) || 0)
+    const right = Math.max(0, Number(reserved[2]) || 0)
+    const bottom = Math.max(0, Number(reserved[3]) || 0)
+    usableX = (monitor ? monitor.x : 0) + left
+    usableY = (monitor ? monitor.y : 0) + top
+    usableWidth = Math.max(1, screenWidth - left - right)
+    usableHeight = Math.max(1, screenHeight - top - bottom)
+    const fittedWidth = Math.max(1, Math.floor(Math.min(1200, usableWidth, usableHeight * 1.6)))
+    initialWindowWidth = fittedWidth
+    initialWindowHeight = Math.max(1, Math.floor(fittedWidth / 1.6))
+    const permitsMinimum = usableWidth >= 800 && usableHeight >= 500
+    effectiveMinimumSize = permitsMinimum
+      ? Qt.size(800, 500) : Qt.size(initialWindowWidth, initialWindowHeight)
   }
 
   function open(payloadJson) {
@@ -30,29 +67,42 @@ Item {
       root.dismiss()
       return
     }
+    configureWindowGeometry()
     controller.showTitle()
     root.opened = true
     Qt.callLater(function() {
       if (root.opened) {
         keyCatcher.forceActiveFocus()
         placementTimer.attempts = 0
+        placementTimer.phase = 0
         placementTimer.restart()
       }
     })
   }
 
-  function close() {
+  function finishClose(notifyShell) {
+    if (root.closing) return
+    root.closing = true
+    placementTimer.stop()
     controller.clearInput()
-    controller.showTitle()
-    controller.state = "closed"
+    if (controller.state !== "closed") {
+      controller.showTitle()
+      controller.state = "closed"
+    }
+    audioBus.stopAll()
     root.opened = false
     root.launchPayload = ({})
+    if (notifyShell && root.shell && typeof root.shell.hide === "function")
+      root.shell.hide((root.manifest && root.manifest.id) || "io.github.mrai.omarch-panic")
+    root.closing = false
+  }
+
+  function close() {
+    finishClose(false)
   }
 
   function dismiss() {
-    root.close()
-    if (root.shell && typeof root.shell.hide === "function")
-      root.shell.hide((root.manifest && root.manifest.id) || "io.github.mrai.omarch-panic")
+    finishClose(true)
   }
 
   GameController {
@@ -61,7 +111,19 @@ Item {
   }
 
   AudioBus {
+    id: audioBus
     controller: controller
+  }
+
+  Connections {
+    target: Hyprland
+    function onActiveToplevelChanged() {
+      const active = Hyprland.activeToplevel
+      if (root.opened && (!active || active.title !== "Omarch Panic")) {
+        controller.pause()
+        controller.clearInput()
+      }
+    }
   }
 
   Timer {
@@ -69,24 +131,42 @@ Item {
     interval: 75
     repeat: true
     property int attempts: 0
+    property int phase: 0
 
     onTriggered: {
       attempts++
       const toplevel = Hyprland.activeToplevel
-      if (!root.opened || attempts > 12) {
+      if (!root.opened || attempts > 40) {
         stop()
         return
       }
       if (!toplevel || toplevel.title !== "Omarch Panic") return
-      if (!toplevel.lastIpcObject || toplevel.lastIpcObject.floating !== true)
-        Hyprland.dispatch('hl.dsp.window.float({ action = "toggle" })')
-      Hyprland.dispatch("hl.dsp.window.resize({ x = 1200, y = 750, relative = false })")
-      const monitor = Hyprland.monitorFor(root.targetScreen) || Hyprland.focusedMonitor
-      if (monitor) {
-        const targetX = monitor.x + Math.round((monitor.width - 1200) / 2)
-        const targetY = monitor.y + Math.round((monitor.height - 750) / 2)
-        Hyprland.dispatch("hl.dsp.window.move({ x = " + targetX + ", y = " + targetY + ", relative = false })")
+      if (phase === 0 || phase === 2 || phase === 4) {
+        Hyprland.refreshToplevels()
+        phase++
+        return
       }
+      if (phase === 1) {
+        if (toplevel.lastIpcObject && Number(toplevel.lastIpcObject.fullscreen) !== 0)
+          Hyprland.dispatch('hl.dsp.window.fullscreen({ mode = "fullscreen" })')
+        phase++
+        return
+      }
+      if (phase === 3) {
+        if (!toplevel.lastIpcObject || Number(toplevel.lastIpcObject.floating) === 0)
+          Hyprland.dispatch('hl.dsp.window.float({ action = "toggle" })')
+        phase++
+        return
+      }
+      if (phase === 5) {
+        Hyprland.dispatch("hl.dsp.window.resize({ x = " + root.initialWindowWidth
+          + ", y = " + root.initialWindowHeight + ", relative = false })")
+        phase++
+        return
+      }
+      const targetX = root.usableX + Math.max(0, Math.round((root.usableWidth - root.initialWindowWidth) / 2))
+      const targetY = root.usableY + Math.max(0, Math.round((root.usableHeight - root.initialWindowHeight) / 2))
+      Hyprland.dispatch("hl.dsp.window.move({ x = " + targetX + ", y = " + targetY + ", relative = false })")
       stop()
     }
   }
@@ -97,32 +177,13 @@ Item {
     visible: root.opened
     title: "Omarch Panic"
     color: Theme.background
-    implicitWidth: 1200
-    implicitHeight: 750
-    width: 1200
-    height: 750
-    minimumSize: Qt.size(800, 500)
+    implicitWidth: root.initialWindowWidth
+    implicitHeight: root.initialWindowHeight
+    minimumSize: root.effectiveMinimumSize
     fullscreen: false
 
-    onWindowConnected: {
-      const backingWindow = panel.contentItem ? panel.contentItem.QsWindow.window : null
-      if (backingWindow) {
-        backingWindow["flags"] = Qt.Dialog | Qt.WindowTitleHint | Qt.WindowSystemMenuHint
-          | Qt.WindowMinMaxButtonsHint | Qt.WindowCloseButtonHint
-      }
-    }
-
     onVisibleChanged: {
-      if (!visible) {
-        controller.pause()
-        controller.clearInput()
-        if (root.opened) {
-          root.opened = false
-          root.launchPayload = ({})
-          if (root.shell && typeof root.shell.hide === "function")
-            root.shell.hide((root.manifest && root.manifest.id) || "io.github.mrai.omarch-panic")
-        }
-      }
+      if (!visible && root.opened) root.finishClose(true)
     }
     Rectangle {
       anchors.fill: parent
@@ -134,16 +195,6 @@ Item {
       anchors.fill: parent
       focus: true
       Keys.priority: Keys.BeforeItem
-
-      Connections {
-        target: keyCatcher.QsWindow.window
-        function onActiveChanged() {
-          if (target && target["active"] === false) {
-            controller.pause()
-            controller.clearInput()
-          }
-        }
-      }
 
       Keys.onPressed: function(event) {
         const key = event.key

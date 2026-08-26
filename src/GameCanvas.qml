@@ -113,6 +113,17 @@ Item {
     function onFrameChanged() { canvas.requestPaint() }
   }
 
+  Connections {
+    target: Theme
+    function onBackgroundChanged() { canvas.requestPaint() }
+    function onPrimaryChanged() { canvas.requestPaint() }
+    function onSignalChanged() { canvas.requestPaint() }
+    function onUrgentChanged() { canvas.requestPaint() }
+    function onMutedChanged() { canvas.requestPaint() }
+    function onBorderChanged() { canvas.requestPaint() }
+    function onTextureChanged() { canvas.requestPaint() }
+  }
+
   Rectangle {
     anchors.fill: parent
     color: Theme.background
@@ -140,7 +151,7 @@ Item {
       width: parent.width * 0.20
       horizontalAlignment: Text.AlignHCenter
       text: "TIME " + root.timeText(root.controller.secondsRemaining)
-      color: root.controller.hudWarning ? Theme.signal : Theme.primary
+      color: root.controller.hudWarning ? Theme.urgent : Theme.primary
       font.family: Theme.fontFamily; font.pixelSize: Math.max(12, root.height * 0.026); font.bold: true
     }
     Text {
@@ -154,7 +165,7 @@ Item {
   Rectangle {
     anchors { left: parent.left; right: parent.right; top: hud.bottom; leftMargin: root.width * 0.12; rightMargin: root.width * 0.12 }
     height: 1
-    color: "#8D6D35"
+    color: Theme.muted
     visible: hud.visible
   }
 
@@ -205,7 +216,7 @@ Item {
         context.globalAlpha = 1
       } else {
         if (root.loadedPortrait && canvas.isImageError(root.loadedPortrait)) root.portraitFailed = true
-        context.fillStyle = "#241A0D"
+        context.fillStyle = Theme.texture
         context.fillRect(0, 0, width, height)
         context.fillStyle = Theme.primary
         context.font = "bold " + Math.max(20, Math.floor(height * 0.065)) + "px " + Theme.fontFamily
@@ -222,7 +233,7 @@ Item {
         context.rect(textureSpan[0] * cellWidth, textureSpan[1] * cellHeight, textureSpan[2] * cellWidth + 0.5, cellHeight + 0.5)
       }
       context.clip()
-      context.strokeStyle = "#503A1A"
+      context.strokeStyle = Theme.border
       context.lineWidth = 1
       context.globalAlpha = 0.58
       const diagonalStep = Math.max(7, cellWidth * 1.5)
@@ -234,7 +245,7 @@ Item {
       }
       context.restore()
       context.globalAlpha = 1
-      context.strokeStyle = "#8D6D35"
+      context.strokeStyle = Theme.muted
       context.lineWidth = Math.max(1, Math.min(cellWidth, cellHeight) * 0.23)
       context.beginPath()
       for (let boundaryIndex = 0; boundaryIndex < root._boundarySegments.length; boundaryIndex++) {
@@ -293,7 +304,7 @@ Item {
     width: retractLabel.implicitWidth + root.width * 0.045
     height: retractLabel.implicitHeight + root.height * 0.018
     color: Theme.background
-    border.color: "#8D6D35"
+    border.color: Theme.muted
     border.width: 1
     visible: root.board && root.board.mode === "retracting"
     Text {

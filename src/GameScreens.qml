@@ -100,10 +100,10 @@ Item {
       Text {
         anchors.horizontalCenter: parent.horizontalCenter
         text: "$10M CELEBRATION GAME"
-        color: "#8D6D35"
+        color: Theme.muted
         font.family: Theme.fontFamily; font.pixelSize: Math.max(16, root.height * 0.026); font.bold: true; font.letterSpacing: 2
       }
-      Rectangle { width: parent.width; height: 1; color: "#503A1A" }
+      Rectangle { width: parent.width; height: 1; color: Theme.border }
       Item { width: 1; height: root.height * 0.05 }
       Text {
         anchors.horizontalCenter: parent.horizontalCenter
@@ -121,7 +121,7 @@ Item {
       Text {
         anchors.horizontalCenter: parent.horizontalCenter
         text: "RELEASE SPACE · RETRACT    SPACE · RESUME"
-        color: "#8D6D35"
+        color: Theme.muted
         font.family: Theme.fontFamily; font.pixelSize: Math.max(12, root.height * 0.019)
       }
     }
@@ -138,7 +138,7 @@ Item {
       Text {
         anchors.horizontalCenter: parent.horizontalCenter
         text: "ROUND " + String(root.controller.roundIndex + 1).padStart(2, "0")
-        color: "#8D6D35"; font.family: Theme.fontFamily; font.pixelSize: Math.max(17, root.height * 0.028); font.bold: true; font.letterSpacing: 2
+        color: Theme.muted; font.family: Theme.fontFamily; font.pixelSize: Math.max(17, root.height * 0.028); font.bold: true; font.letterSpacing: 2
       }
       Text {
         anchors.horizontalCenter: parent.horizontalCenter
@@ -148,7 +148,7 @@ Item {
       Text {
         anchors.horizontalCenter: parent.horizontalCenter
         text: root.round ? root.round.handle + " · " + root.round.organization : ""
-        color: "#8D6D35"; font.family: Theme.fontFamily; font.pixelSize: Math.max(14, root.height * 0.023)
+        color: Theme.muted; font.family: Theme.fontFamily; font.pixelSize: Math.max(14, root.height * 0.023)
       }
       Item { width: 1; height: root.height * 0.06 }
       Text {
@@ -159,7 +159,7 @@ Item {
       Text {
         anchors.horizontalCenter: parent.horizontalCenter
         text: "SPACE · START"
-        color: "#503A1A"; font.family: Theme.fontFamily; font.pixelSize: Math.max(11, root.height * 0.017)
+        color: Theme.border; font.family: Theme.fontFamily; font.pixelSize: Math.max(11, root.height * 0.017)
       }
     }
   }
@@ -169,13 +169,27 @@ Item {
     visible: root.screenState === "round-clear" && !!root.round
 
     Image {
+      id: clearPortrait
       anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
       width: parent.width * 0.52
       source: root.round ? Qt.resolvedUrl("../assets/portraits/" + root.round.portrait) : ""
       fillMode: Image.PreserveAspectCrop
       opacity: 0.56
     }
-    Rectangle { anchors.fill: parent; color: "transparent"; border.color: "#503A1A"; border.width: 1 }
+    Text {
+      anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
+      width: parent.width * 0.52
+      visible: clearPortrait.status === Image.Error
+      text: root.round ? root.round.name.toUpperCase() : "PATRON"
+      color: Theme.primary
+      horizontalAlignment: Text.AlignHCenter
+      verticalAlignment: Text.AlignVCenter
+      wrapMode: Text.WordWrap
+      font.family: Theme.fontFamily
+      font.pixelSize: Math.max(18, root.height * 0.034)
+      font.bold: true
+    }
+    Rectangle { anchors.fill: parent; color: "transparent"; border.color: Theme.border; border.width: 1 }
     Column {
       anchors { verticalCenter: parent.verticalCenter; right: parent.right; rightMargin: parent.width * 0.07 }
       width: parent.width * 0.48
@@ -190,7 +204,7 @@ Item {
         }
       }
       Text { text: root.round ? root.round.name.toUpperCase() : ""; color: Theme.signal; font.family: Theme.fontFamily; font.pixelSize: Math.max(20, root.height * 0.032); font.bold: true }
-      Text { text: root.round ? root.round.handle + " · " + root.round.organization : ""; color: "#8D6D35"; font.family: Theme.fontFamily; font.pixelSize: Math.max(13, root.height * 0.021) }
+      Text { text: root.round ? root.round.handle + " · " + root.round.organization : ""; color: Theme.muted; font.family: Theme.fontFamily; font.pixelSize: Math.max(13, root.height * 0.021) }
       Item { width: 1; height: root.height * 0.035 }
       Text { text: "CLAIMED " + Math.round(root.controller.claimRatio * 100) + "%"; color: Theme.primary; font.family: Theme.fontFamily; font.pixelSize: Math.max(17, root.height * 0.027); font.bold: true }
       Item { width: 1; height: root.height * 0.04 }
@@ -214,7 +228,7 @@ Item {
       Text {
         anchors.horizontalCenter: parent.horizontalCenter
         text: root.round ? "ROUND " + String(root.controller.roundIndex + 1).padStart(2, "0") + " · " + root.round.name.toUpperCase() : ""
-        color: "#8D6D35"; font.family: Theme.fontFamily; font.pixelSize: Math.max(13, root.height * 0.021)
+        color: Theme.muted; font.family: Theme.fontFamily; font.pixelSize: Math.max(13, root.height * 0.021)
       }
       Item { width: 1; height: root.height * 0.035 }
       Repeater {
@@ -223,7 +237,7 @@ Item {
           required property int index
           anchors.horizontalCenter: parent.horizontalCenter
           text: (index === root.menuSelection ? "◆ " : "  ") + root.optionLabel(index)
-          color: index === root.menuSelection ? Theme.signal : "#8D6D35"
+          color: index === root.menuSelection ? Theme.signal : Theme.muted
           font.family: Theme.fontFamily; font.pixelSize: Math.max(16, root.height * 0.026); font.bold: index === root.menuSelection
         }
       }
@@ -253,15 +267,28 @@ Item {
           height: root.height * 0.205
           property var patron: RoundData.at(index)
           Image {
+            id: endingPortrait
             anchors { fill: parent; bottomMargin: parent.height * 0.16 }
             source: Qt.resolvedUrl("../assets/portraits/" + parent.patron.portrait)
             fillMode: Image.PreserveAspectCrop
             opacity: 0.78
           }
+          Text {
+            anchors { fill: parent; bottomMargin: parent.height * 0.16; margins: parent.width * 0.05 }
+            visible: endingPortrait.status === Image.Error
+            text: parent.patron.name.toUpperCase()
+            color: Theme.primary
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            wrapMode: Text.WordWrap
+            font.family: Theme.fontFamily
+            font.pixelSize: Math.max(8, root.height * 0.013)
+            font.bold: true
+          }
           Rectangle {
             anchors { fill: parent; bottomMargin: parent.height * 0.16 }
             color: "transparent"
-            border.color: "#503A1A"
+            border.color: Theme.border
             border.width: 1
           }
           Text {
@@ -278,9 +305,9 @@ Item {
       spacing: parent.height * 0.008
       Text { anchors.horizontalCenter: parent.horizontalCenter; text: "THANK YOU, FOUNDING PATRONS"; color: Theme.signal; font.family: Theme.fontFamily; font.pixelSize: Math.max(15, root.height * 0.023); font.bold: true; font.letterSpacing: 1 }
       Text { anchors.horizontalCenter: parent.horizontalCenter; text: "Ten people backed a freer, more personal future for computing."; color: Theme.primary; font.family: Theme.fontFamily; font.pixelSize: Math.max(11, root.height * 0.017) }
-      Text { anchors.horizontalCenter: parent.horizontalCenter; text: "May their support help Linux grow bolder, more beautiful, and more open."; color: "#8D6D35"; font.family: Theme.fontFamily; font.pixelSize: Math.max(11, root.height * 0.017) }
+      Text { anchors.horizontalCenter: parent.horizontalCenter; text: "May their support help Linux grow bolder, more beautiful, and more open."; color: Theme.muted; font.family: Theme.fontFamily; font.pixelSize: Math.max(11, root.height * 0.017) }
       Text { anchors.horizontalCenter: parent.horizontalCenter; text: "THE NEXT DESKTOP IS OURS TO BUILD."; color: Theme.signal; font.family: Theme.fontFamily; font.pixelSize: Math.max(13, root.height * 0.020); font.bold: true }
-      Text { anchors.horizontalCenter: parent.horizontalCenter; text: "omarchy.org/news/2026/08/omacom-foundation-funding-hits-10m/"; color: "#8D6D35"; font.family: Theme.fontFamily; font.pixelSize: Math.max(9, root.height * 0.014) }
+      Text { anchors.horizontalCenter: parent.horizontalCenter; text: "omarchy.org/news/2026/08/omacom-foundation-funding-hits-10m/"; color: Theme.muted; font.family: Theme.fontFamily; font.pixelSize: Math.max(9, root.height * 0.014) }
       Item { width: 1; height: root.height * 0.004 }
       Row {
         anchors.horizontalCenter: parent.horizontalCenter
@@ -290,7 +317,7 @@ Item {
           Text {
             required property int index
             text: (index === root.menuSelection ? "◆ " : "") + root.optionLabel(index)
-            color: index === root.menuSelection ? Theme.signal : "#8D6D35"
+            color: index === root.menuSelection ? Theme.signal : Theme.muted
             font.family: Theme.fontFamily; font.pixelSize: Math.max(10, root.height * 0.016); font.bold: index === root.menuSelection
           }
         }

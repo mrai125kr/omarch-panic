@@ -83,6 +83,18 @@ QtObject {
     if (effect && effect.sourceEnabled && !effect.playing) effect.play()
   }
 
+  function stopAll() {
+    titleLoop.stop()
+    playLoop.stop()
+    moveCue.stop()
+    retractCue.stop()
+    claimCue.stop()
+    hitCue.stop()
+    warningCue.stop()
+    clearCue.stop()
+    endingCue.stop()
+  }
+
   function syncLoop() {
     const state = controller ? controller.state : "closed"
     const wantsTitle = state === "title" || state === "round-intro" || state === "round-clear" || state === "ending"

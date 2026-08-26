@@ -1,4 +1,4 @@
-# Amber Phosphor Fidelity Ledger
+# Phosphor-Terminal Fidelity Ledger
 
 Date: 2026-08-26
 
@@ -10,6 +10,9 @@ Live captures:
 - `/tmp/omarch-panic-play-1600x1000.png` — live round-one gameplay viewport
 - `/tmp/omarch-panic-play-final-1600x1000.png` — post-fix focus/menu check
 - `/tmp/omarch-panic-windowed-user-correction-1600x1000.png` — final corrected 1200×750 window, normalized with the 1920×1080 desktop to 1600×1000
+- `/tmp/omarch-panic-palette-bridge-before.png` — active shell palette
+- `/tmp/omarch-panic-palette-bridge-test.png` — temporary purple palette pushed through the shell theme IPC
+- `/tmp/omarch-panic-palette-bridge-restored.png` — original palette restored after the live binding check
 
 The live desktop was 1920×1080. Each full-output capture was normalized to the
 accepted concept's 1600×1000 comparison size for a like-for-like QA view.
@@ -19,9 +22,9 @@ accepted concept's 1600×1000 comparison size for a like-for-like QA view.
 | Check | Concept evidence | Live-render evidence | Discrepancy and applied fix |
 |---|---|---|---|
 | Exact visible copy | Compact uppercase HUD and `SPACE RELEASED · RETRACTING ×1.5`. | Title contains `OMARCH PANIC`, `$10M CELEBRATION GAME`, `PRESS SPACE`, and both control lines; play HUD uses the specified code-native inventory. | No unintended copy or non-English text. Secondary-screen copy was checked against the approved specification. |
-| First-viewport composition | Centered 16:10 field with deep near-black outer area; board spans roughly x=215–1383. | The game keeps that centered 16:10 composition inside a centered 1200×750 floating window. Compositor evidence reports `at: [360,165]`, `size: [1200,750]`, and `floating: true` on the 1920×1080 output. | Fullscreen was intentionally replaced after explicit user feedback. The game content and internal letterbox remain faithful while the surrounding desktop stays visible. |
+| First-viewport composition | Centered 16:10 field with deep near-black outer area; board spans roughly x=215–1383. | The game keeps that centered 16:10 composition inside a centered 1200×750 floating window. Compositor evidence reports `at: [360,180]`, `size: [1200,750]`, and `floating: true` in the 1920×1050 usable area below the shell bar. | Fullscreen was intentionally replaced after explicit user feedback. The game content and internal letterbox remain faithful while the surrounding desktop stays visible. |
 | Type scale | Narrow uppercase monospace, compact HUD, dominant but restrained headings. | The system monospace stack preserves the narrow terminal character; title is dominant and HUD remains one line. | The initial HUD stretched too close to the screen edges. HUD and rule margins were changed from 3.2% to 12% to match the concept's compact header span. |
-| Locked palette | Near-black brown, phosphor amber, chalk-white live signals, dark ochre rules. | Live pixels retain `#0C0905`, `#F5C66A`, `#FFF9E6`, `#503A1A`, and `#8D6D35`; no multicolor gradient appears. | No deviation. |
+| Live shell palette | The concept uses near-black, phosphor amber, chalk-white signals, and dark ochre rules. | Background, accent, foreground, and urgent roles bind to `qs.Commons.Color`; muted rules and texture tones derive from those live values. A temporary theme push changed the sampled game background from `rgb(6,11,30)` to `rgb(18,9,26)`, and restoring the shell theme returned it to `rgb(6,11,30)`. | The locked amber palette was intentionally superseded by explicit user direction. Purple Omarchy fallbacks apply only when a shell role is missing, transparent, or fails minimum contrast; the terminal hierarchy remains intact. |
 | Scanline / sepia portrait treatment | Portrait is amber-sepia, contrasty, and visible only through claimed territory with fine scanlines. | Renderer clips the bundled portrait to claimed-cell rectangles, applies restrained amber tint and scanlines, and shows the patron-name fallback under the identical mask. | The first implementation allowed diagonal cover lines over claimed portrait cells. The texture now clips to unclaimed cells only. |
 | Board / letterbox spacing | Board is centered with generous left/right inset and a narrow result strip below. | Live playfield matches the reference inset inside the resizable window and leaves near-black internal letterbox space; retraction label sits in the reserved bottom strip. | Window resizing uniformly scales the 16:10 game root down to the 800×500 minimum without clipping. |
 | Player / trail / enemy hierarchy | White square player, bright solid trail, ring-and-core primary enemy, and star-like boundary spark. | Live player is a white nested square; trail is a glowing solid line; primary enemy is a ring with core; spark is a diamond. | Spark rays are intentionally reduced to a diamond at gameplay scale so the boundary hazard remains distinct without obscuring collision position. |
@@ -30,6 +33,7 @@ accepted concept's 1600×1000 comparison size for a like-for-like QA view.
 ## Result
 
 No material visual mismatch remains in the captured title and active-play
-viewports. Two intentional deviations remain: the user-requested centered
-floating window replaces the concept's fullscreen presentation, and the simpler
-diamond spark noted above preserves hazard readability at gameplay scale.
+viewports. Three intentional deviations remain: the user-requested centered
+floating window replaces the concept's fullscreen presentation, the live shell
+palette replaces locked amber, and the simpler diamond spark noted above
+preserves hazard readability at gameplay scale.
