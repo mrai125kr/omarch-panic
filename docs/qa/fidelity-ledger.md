@@ -202,3 +202,31 @@ The overlay was hidden after QA, leaving zero `Omarch Panic` clients, and the
 desktop was returned to workspace 1. Task 6C's live smooth-motion acceptance
 criterion is resolved for the exact restarted installed runtime; no blocker
 remains.
+
+## Final attack-communication verification
+
+Fresh verification at 2026-08-26 20:34 KST used runtime commit
+`edecd4d04351ae3f43f0541eda6c4a4d2a6095ee`.
+
+- The complete offscreen suite passed 146 tests with 0 failed, 0 skipped, and
+  0 blacklisted. `qmllint` exited 0 with only the documented dynamic shell
+  import/type-resolution warnings; plugin validation and `git diff --check`
+  also exited 0.
+- The exact repository runtime replaced the installed user plugin. Stale copied
+  `docs` and `tests` directories in the installed tree were removed; their
+  canonical copies remain in this repository. Repository and installed runtime
+  manifests each contained 39 files, produced no checksum diff, and both hashed
+  to `6795fca96a6b2f44181f7606e8f942b8d40c19de69f9ce5a67360f219fa5c235`.
+- A full shell restart replaced Quickshell PID 14697 with PID 27767 before the
+  final summon. The window remained focused, floating, 1200×750, and positioned
+  at `[360,180]`.
+- `/tmp/omarch-panic-final-telegraph-fresh.png` captures the installed 650 ms
+  pre-danger `AIMED` cue at the lower boundary: the dashed boss-to-target line,
+  reticle, and English label remain entirely inside the playfield. The HUD shows
+  `TIME 02:57` after automatic intro, confirming the active clock baseline.
+- Automated integration coverage confirms that mixed rounds preserve individual
+  `cross`, `aimed`, `x`, `homing`, `spread`, and `slow-field` shot identities;
+  Round 5 alternates spread then slow field; and temporary effect countdowns
+  occupy the dedicated band above the playfield at both tested window sizes.
+
+The overlay was hidden after the capture and zero `Omarch Panic` clients remain.
