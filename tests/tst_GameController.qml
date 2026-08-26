@@ -107,6 +107,22 @@ TestCase {
       compare(warningSpy.signalArguments[index][0], "warning")
   }
 
+  function test_large_advance_keeps_wall_clock_countdown_and_warning_ticks() {
+    const game = makeGame()
+    const warningSpy = Qt.createQmlObject(
+      'import QtTest; SignalSpy { signalName: "soundRequested" }', this)
+    warningSpy.target = game
+    game.startRound(9); game.beginPlayForTest()
+
+    game.advance(64000)
+
+    fuzzyCompare(game.secondsRemaining, 1, 0.001)
+    verify(game.hudWarning)
+    compare(warningSpy.count, 10)
+    for (let index = 0; index < warningSpy.count; index++)
+      compare(warningSpy.signalArguments[index][0], "warning")
+  }
+
   function test_most_recent_direction_has_priority() {
     const game = makeGame()
     game.startCampaign(); game.beginPlayForTest()

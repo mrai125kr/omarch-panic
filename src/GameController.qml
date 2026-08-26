@@ -170,6 +170,11 @@ QtObject {
   function advance(milliseconds) {
     if (typeof milliseconds !== "number" || !isFinite(milliseconds) || milliseconds <= 0)
       return
+    if (state === "playing" && !_advanceRoundClock(milliseconds)) {
+      _accumulatedMilliseconds = 0
+      frameChanged()
+      return
+    }
     _accumulatedMilliseconds += milliseconds
     let steps = 0
     while (_accumulatedMilliseconds >= fixedStepMilliseconds && steps < maximumCatchUpSteps) {
@@ -179,6 +184,20 @@ QtObject {
     }
     if (steps === maximumCatchUpSteps && _accumulatedMilliseconds >= fixedStepMilliseconds)
       _accumulatedMilliseconds = _accumulatedMilliseconds % fixedStepMilliseconds
+  }
+
+  function _advanceRoundClock(milliseconds) {
+    const previousSeconds = secondsRemaining
+    _roundElapsedMilliseconds += milliseconds
+    secondsRemaining = Math.max(0, round.seconds - _roundElapsedMilliseconds / 1000)
+    hudWarning = secondsRemaining <= 20
+    _emitWarnings(previousSeconds, secondsRemaining)
+    const elapsedFraction = Math.min(1, _roundElapsedMilliseconds / (round.seconds * 1000))
+    speedMultiplier = Math.min(1.35,
+      BoardEngine.speedMultiplier(elapsedFraction, 1, round.speedRamp))
+    if (secondsRemaining > 0) return true
+    _loseLife(false)
+    return false
   }
 
   function _fixedStep(milliseconds) {
@@ -204,21 +223,6 @@ QtObject {
     if (state !== "playing") return
 
     const dt = milliseconds / 1000
-    _roundElapsedMilliseconds += milliseconds
-    const previousSeconds = secondsRemaining
-    secondsRemaining = Math.max(0, round.seconds - _roundElapsedMilliseconds / 1000)
-    hudWarning = secondsRemaining <= 20
-    _emitWarnings(previousSeconds, secondsRemaining)
-    const elapsedFraction = Math.min(1, _roundElapsedMilliseconds / (round.seconds * 1000))
-    speedMultiplier = Math.min(1.35,
-      BoardEngine.speedMultiplier(elapsedFraction, 1, round.speedRamp))
-
-    if (secondsRemaining <= 0) {
-      _loseLife(false)
-      frameChanged()
-      return
-    }
-
     const normalDistance = playerSpeed * dt
     if (board.mode === "retracting")
       BoardEngine.advanceRetraction(board, normalDistance)
