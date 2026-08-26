@@ -7,7 +7,16 @@ Status: Approved for implementation planning
 
 Omarch Panic is a ten-round arcade territory-capture game celebrating the Omacom Foundation reaching $10 million in founding patron funding. It takes structural inspiration from the territory-drawing play of Gals Panic without copying its art, characters, audio, branding, or adult themes.
 
-The game ships as an Omarchy Quattro shell plugin. A small `OP` bar widget launches a fullscreen overlay on the focused monitor. The complete game runs inside the existing Omarchy shell process using QML and built-in JavaScript only.
+The game ships as an Omarchy Quattro shell plugin. A small `OP` bar widget launches a resizable 16:10 floating window on the focused monitor. The complete game runs inside the existing Omarchy shell process using QML and built-in JavaScript only.
+
+## Playtest amendments
+
+The first live user playtest supersedes the earlier fullscreen and pacing assumptions:
+
+- Default presentation is a normal 1200×750 floating window, resizable down to 800×500; fullscreen is not the default.
+- Player movement targets 30 logical cells per second and the renderer caches static claim geometry so movement feels fast and continuous rather than sluggish or frame-bound.
+- A physically held Space key remains logically active after a successful closure. If the round does not clear, the engine immediately arms the next draw from the new claimed boundary; the player does not need to release and press Space again.
+- Round 1 must already provide meaningful danger: two primary enemies, one boundary spark, an 82-second timer, 0.16 redirect rate, 0.08 trail bias, and a 0.22 speed ramp. Later rounds remain capped at two primary enemies, two sparks, and a 35% speed ramp.
 
 The game is English-only. It is a respectful celebration of the ten Founding Patrons. Portraits are stylized, non-sexual, recognizable monochrome likenesses derived from public reference photographs. Each round identifies its patron with a real name, X handle, and organization.
 
@@ -35,7 +44,7 @@ The repository is one third-party Omarchy plugin with the ID `io.github.mrai.oma
 `manifest.json` declares two kinds:
 
 - `bar-widget`: a compact `OP` launcher placed in the bar's right section by default.
-- `overlay`: the fullscreen game surface.
+- `overlay`: the windowed game surface.
 
 The widget opens the overlay through the injected shell API. The overlay also supports direct IPC invocation:
 
@@ -63,7 +72,7 @@ OmarchPanic.qml
 ### 5.1 Components
 
 - `BarWidget.qml` renders the `OP` launcher and opens the overlay.
-- `OmarchPanic.qml` owns the focused-monitor fullscreen window, lifecycle, focus, and safe close behavior.
+- `OmarchPanic.qml` owns the focused-monitor floating window, lifecycle, focus, and safe close behavior.
 - `GameController.qml` owns the game state machine, countdown, lives, round transitions, pause flow, and audio cues.
 - `BoardEngine.js` owns deterministic board state, player motion, trail creation and retraction, enemy movement, collision detection, component fill, and claimed-percentage calculation.
 - `GameCanvas.qml` renders the board, portrait mask, trail, player, enemies, phosphor effects, and HUD.
@@ -107,6 +116,7 @@ The outer border begins claimed. The patron portrait is visible only beneath cla
 - Arrow keys extend the trail one axis at a time while Space remains held.
 - Rejoining any claimed boundary closes the trail.
 - After closure, the engine identifies every connected unclaimed component. Every component containing one or more primary enemies remains unclaimed; every component containing no primary enemy becomes claimed.
+- If Space is still physically held after closure and the round has not cleared, drawing is immediately re-armed from the new claimed boundary so the next valid arrow movement continues expansion without another Space key transition.
 - The claimed percentage excludes the fixed outer border.
 - Reaching at least 80% completes the round.
 
@@ -141,15 +151,15 @@ Player speed is identical in every round. Retraction is always exactly 1.5 times
 
 | Round | Patron | X handle | Organization | Time | Primary change |
 |---:|---|---|---|---:|---|
-| 1 | Jason Fried | `@jasonfried` | 37signals | 90s | One slow primary enemy; guided opening |
-| 2 | Patrick Collison | `@patrickc` | Stripe | 87s | First boundary spark |
-| 3 | Drew Houston | `@drewhouston` | Dropbox | 84s | More frequent primary redirects |
-| 4 | Jack Dorsey | `@jack` | Block | 81s | Second primary enemy |
-| 5 | Brendan Iribe | `@brendaniribe` | Sesame | 78s | Faster boundary spark |
-| 6 | Matthew Prince | `@eastdakota` | Cloudflare | 75s | Combined enemy acceleration |
-| 7 | Michael Dell | `@MichaelDell` | Dell Technologies | 72s | Higher unclaimed-area pressure |
-| 8 | Tobi Lütke | `@tobi` | Shopify | 69s | Trail-seeking bias introduced |
-| 9 | Peter Steinberger | `@steipete` | OpenClaw | 67s | Multiple combined patterns |
+| 1 | Jason Fried | `@jasonfried` | 37signals | 82s | Two readable primaries plus one boundary spark |
+| 2 | Patrick Collison | `@patrickc` | Stripe | 80s | Redirect cadence increases |
+| 3 | Drew Houston | `@drewhouston` | Dropbox | 78s | Mild trail pressure begins |
+| 4 | Jack Dorsey | `@jack` | Block | 76s | Quicker combined redirects |
+| 5 | Brendan Iribe | `@brendaniribe` | Sesame | 74s | Faster boundary pattern |
+| 6 | Matthew Prince | `@eastdakota` | Cloudflare | 72s | Second spark joins the pattern |
+| 7 | Michael Dell | `@MichaelDell` | Dell Technologies | 70s | Higher unclaimed-area pressure |
+| 8 | Tobi Lütke | `@tobi` | Shopify | 68s | Stronger trail-seeking bias |
+| 9 | Peter Steinberger | `@steipete` | OpenClaw | 66s | Multiple combined patterns |
 | 10 | DHH | `@dhh` | Omarchy / 37signals | 65s | Final combination of all patterns |
 
 No round contains more than two primary enemies or two boundary sparks. Later difficulty comes from readable mixed patterns, redirects, trail bias, and time pressure rather than crowding.

@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Build, verify, and package a ten-round Amber Phosphor territory-capture game as an offline Omarchy Quattro `bar-widget` plus fullscreen `overlay` plugin.
+**Goal:** Build, verify, and package a ten-round Amber Phosphor territory-capture game as an offline Omarchy Quattro `bar-widget` plus windowed `overlay` plugin.
 
-**Architecture:** A compact bar widget summons one fullscreen QML overlay. A pure JavaScript board engine owns the 120×68 logical grid, movement, trail history, retraction, enemies, collision, and flood fill; QML owns lifecycle, input, state transitions, Canvas rendering, and audio. All portraits, UI art, and sound files are bundled so runtime behavior is deterministic and offline.
+**Architecture:** A compact bar widget summons one resizable 16:10 QML `FloatingWindow` (1200×750 by default, 800×500 minimum). A pure JavaScript board engine owns the 120×68 logical grid, movement, trail history, retraction, enemies, collision, and flood fill; QML owns lifecycle, input, state transitions, cached Canvas rendering, and audio. All portraits, UI art, and sound files are bundled so runtime behavior is deterministic and offline.
 
 **Tech Stack:** Omarchy 4.0 / Quattro, Quickshell, Qt 6.11 QML, JavaScript QML library modules, QtTest `qmltestrunner`, QtMultimedia `SoundEffect`, Image Gen, Git.
 
@@ -21,6 +21,9 @@
 - No round contains more than two primary enemies or two boundary sparks.
 - The timer continues during drawing and retraction; warning presentation begins at 20 seconds and the final 10 seconds emit one warning tick per second without exceeding the 35% speed cap.
 - Re-pressing Space during retraction stops at the current position and resumes drawing from that point.
+- Keeping Space physically held through a successful closure immediately re-arms drawing from the new claimed boundary when the round continues.
+- Player speed is 30 logical cells/second; static claim geometry is cached between closures to avoid full-grid Canvas work on every frame.
+- The first round uses 82 seconds, two primary enemies, one spark, 0.16 redirect rate, 0.08 trail bias, and 0.22 speed ramp. All rounds remain capped at two primary enemies, two sparks, and 0.35 ramp.
 - UI copy is English-only.
 - Palette locks: background `#0C0905`, primary amber `#F5C66A`, bright signal `#FFF9E6`.
 - Portraits are respectful, recognizable, non-sexual, newly generated likenesses; no Gals Panic assets or adult content.
@@ -207,15 +210,15 @@ Create `src/RoundData.js` with `.pragma library`, a private ten-entry array, and
 .pragma library
 
 var rounds = [
-  { name: "Jason Fried", handle: "@jasonfried", organization: "37signals", seconds: 90, primaryEnemies: 1, sparks: 0, redirectRate: 0.10, trailBias: 0.00, speedRamp: 0.20, portrait: "jason-fried.png" },
-  { name: "Patrick Collison", handle: "@patrickc", organization: "Stripe", seconds: 87, primaryEnemies: 1, sparks: 1, redirectRate: 0.12, trailBias: 0.00, speedRamp: 0.22, portrait: "patrick-collison.png" },
-  { name: "Drew Houston", handle: "@drewhouston", organization: "Dropbox", seconds: 84, primaryEnemies: 1, sparks: 1, redirectRate: 0.18, trailBias: 0.00, speedRamp: 0.24, portrait: "drew-houston.png" },
-  { name: "Jack Dorsey", handle: "@jack", organization: "Block", seconds: 81, primaryEnemies: 2, sparks: 1, redirectRate: 0.18, trailBias: 0.00, speedRamp: 0.26, portrait: "jack-dorsey.png" },
-  { name: "Brendan Iribe", handle: "@brendaniribe", organization: "Sesame", seconds: 78, primaryEnemies: 2, sparks: 1, redirectRate: 0.20, trailBias: 0.00, speedRamp: 0.28, portrait: "brendan-iribe.png" },
-  { name: "Matthew Prince", handle: "@eastdakota", organization: "Cloudflare", seconds: 75, primaryEnemies: 2, sparks: 2, redirectRate: 0.22, trailBias: 0.00, speedRamp: 0.30, portrait: "matthew-prince.png" },
-  { name: "Michael Dell", handle: "@MichaelDell", organization: "Dell Technologies", seconds: 72, primaryEnemies: 2, sparks: 2, redirectRate: 0.24, trailBias: 0.08, speedRamp: 0.31, portrait: "michael-dell.png" },
-  { name: "Tobi Lütke", handle: "@tobi", organization: "Shopify", seconds: 69, primaryEnemies: 2, sparks: 2, redirectRate: 0.26, trailBias: 0.18, speedRamp: 0.32, portrait: "tobi-lutke.png" },
-  { name: "Peter Steinberger", handle: "@steipete", organization: "OpenClaw", seconds: 67, primaryEnemies: 2, sparks: 2, redirectRate: 0.28, trailBias: 0.24, speedRamp: 0.34, portrait: "peter-steinberger.png" },
+  { name: "Jason Fried", handle: "@jasonfried", organization: "37signals", seconds: 82, primaryEnemies: 2, sparks: 1, redirectRate: 0.16, trailBias: 0.08, speedRamp: 0.22, portrait: "jason-fried.png" },
+  { name: "Patrick Collison", handle: "@patrickc", organization: "Stripe", seconds: 80, primaryEnemies: 2, sparks: 1, redirectRate: 0.18, trailBias: 0.08, speedRamp: 0.23, portrait: "patrick-collison.png" },
+  { name: "Drew Houston", handle: "@drewhouston", organization: "Dropbox", seconds: 78, primaryEnemies: 2, sparks: 1, redirectRate: 0.20, trailBias: 0.10, speedRamp: 0.24, portrait: "drew-houston.png" },
+  { name: "Jack Dorsey", handle: "@jack", organization: "Block", seconds: 76, primaryEnemies: 2, sparks: 1, redirectRate: 0.21, trailBias: 0.12, speedRamp: 0.26, portrait: "jack-dorsey.png" },
+  { name: "Brendan Iribe", handle: "@brendaniribe", organization: "Sesame", seconds: 74, primaryEnemies: 2, sparks: 1, redirectRate: 0.22, trailBias: 0.14, speedRamp: 0.28, portrait: "brendan-iribe.png" },
+  { name: "Matthew Prince", handle: "@eastdakota", organization: "Cloudflare", seconds: 72, primaryEnemies: 2, sparks: 2, redirectRate: 0.23, trailBias: 0.16, speedRamp: 0.30, portrait: "matthew-prince.png" },
+  { name: "Michael Dell", handle: "@MichaelDell", organization: "Dell Technologies", seconds: 70, primaryEnemies: 2, sparks: 2, redirectRate: 0.24, trailBias: 0.18, speedRamp: 0.31, portrait: "michael-dell.png" },
+  { name: "Tobi Lütke", handle: "@tobi", organization: "Shopify", seconds: 68, primaryEnemies: 2, sparks: 2, redirectRate: 0.26, trailBias: 0.21, speedRamp: 0.32, portrait: "tobi-lutke.png" },
+  { name: "Peter Steinberger", handle: "@steipete", organization: "OpenClaw", seconds: 66, primaryEnemies: 2, sparks: 2, redirectRate: 0.28, trailBias: 0.25, speedRamp: 0.34, portrait: "peter-steinberger.png" },
   { name: "DHH", handle: "@dhh", organization: "Omarchy / 37signals", seconds: 65, primaryEnemies: 2, sparks: 2, redirectRate: 0.30, trailBias: 0.30, speedRamp: 0.35, portrait: "dhh.png" }
 ]
 
