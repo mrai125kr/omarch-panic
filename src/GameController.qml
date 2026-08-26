@@ -18,13 +18,15 @@ QtObject {
   property real speedMultiplier: 1
   property bool autoTick: true
   property bool testHooksEnabled: !autoTick
+  property bool showControlHint: false
 
   property var primaryEnemies: []
   property var sparks: []
 
   readonly property real fixedStepMilliseconds: 1000 / 60
   readonly property int maximumCatchUpSteps: 5
-  readonly property real playerSpeed: 18
+  readonly property real playerSpeed: 30
+  readonly property real roundClearTarget: 0.95
 
   property real _accumulatedMilliseconds: 0
   property real _stateElapsedMilliseconds: 0
@@ -34,6 +36,8 @@ QtObject {
   property bool _hitGuarded: false
   property int _lastWarningSecond: 11
   property string _pausedState: "playing"
+  property real _stationaryMilliseconds: 0
+  property var _roundStartCell: ({ x: 0, y: 0 })
 
   signal frameChanged()
   signal soundRequested(string name)
@@ -58,6 +62,7 @@ QtObject {
     claimRatio = 0
     hudWarning = false
     speedMultiplier = 1
+    showControlHint = false
     _accumulatedMilliseconds = 0
   }
 
@@ -101,6 +106,9 @@ QtObject {
     _accumulatedMilliseconds = 0
     _hitGuarded = false
     _lastWarningSecond = 11
+    _stationaryMilliseconds = 0
+    _roundStartCell = { x: board.player.x, y: board.player.y }
+    showControlHint = roundIndex === 0
   }
 
   function pressKey(key) {
@@ -224,9 +232,23 @@ QtObject {
 
     const dt = milliseconds / 1000
     const normalDistance = playerSpeed * dt
-    if (board.mode === "retracting")
-      BoardEngine.advanceRetraction(board, normalDistance)
-    else {
+    let movedThisStep = false
+    if (board.trail.length > 0) {
+      const activeTrailCollision = BoardEngine.advanceEnemies(board, primaryEnemies, sparks, 0,
+        speedMultiplier, round.trailBias)
+      if (activeTrailCollision.hit) {
+        _loseLife(false)
+        frameChanged()
+        return
+      }
+    }
+    if (board.mode === "retracting") {
+      const retraction = BoardEngine.advanceRetraction(board, normalDistance)
+      if (retraction.moved) {
+        movedThisStep = true
+        _hideControlHintForMovement()
+      }
+    } else {
       const direction = _activeDirection()
       if (direction) {
         _movementProgress += normalDistance
@@ -234,17 +256,20 @@ QtObject {
           const result = BoardEngine.stepPlayer(board, direction.x, direction.y)
           _movementProgress -= 1
           if (!result.moved) break
+          movedThisStep = true
+          _hideControlHintForMovement()
           soundRequested(board.mode === "drawing" ? "trail" : "move")
           if (result.closed) {
             const closure = BoardEngine.resolveClosure(board, primaryEnemies)
             claimRatio = closure.ratio
             sparks.forEach(function(spark) { spark.path = 0 })
             soundRequested("claim")
-            if (claimRatio >= 0.8) {
+            if (_isRoundClear(claimRatio)) {
               _clearRound()
               frameChanged()
               return
             }
+            if (spaceHeld) BoardEngine.pressSpace(board)
             break
           }
         }
@@ -255,7 +280,27 @@ QtObject {
       speedMultiplier, round.trailBias)
     if (collision.hit) _loseLife(false)
     claimRatio = BoardEngine.claimedRatio(board)
+    _advanceControlHint(milliseconds, movedThisStep)
     frameChanged()
+  }
+
+  function _isRoundClear(ratio) {
+    return ratio >= roundClearTarget
+  }
+
+  function _hideControlHintForMovement() {
+    showControlHint = false
+    _stationaryMilliseconds = 0
+  }
+
+  function _advanceControlHint(milliseconds, movedThisStep) {
+    if (movedThisStep || state !== "playing" || board.mode !== "boundary" ||
+        board.player.x !== _roundStartCell.x || board.player.y !== _roundStartCell.y) {
+      if (!movedThisStep) _stationaryMilliseconds = 0
+      return
+    }
+    _stationaryMilliseconds += milliseconds
+    if (_stationaryMilliseconds >= 5000) showControlHint = true
   }
 
   function _emitWarnings(previousRemaining, currentRemaining) {

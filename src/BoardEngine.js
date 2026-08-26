@@ -128,22 +128,10 @@ function claimedRatio(board) {
   return claimed / ((board.width - 2) * (board.height - 2))
 }
 
-function componentContainsEnemy(board, component, primaryEnemies) {
-  var occupied = {}
-  for (var i = 0; i < component.length; i++)
-    occupied[indexOf(board, component[i].x, component[i].y)] = true
-  for (var enemyIndex = 0; enemyIndex < primaryEnemies.length; enemyIndex++) {
-    var enemy = primaryEnemies[enemyIndex]
-    var x = Math.round(enemy.x)
-    var y = Math.round(enemy.y)
-    if (inBounds(board, x, y) && occupied[indexOf(board, x, y)]) return true
-  }
-  return false
-}
-
 function resolveClosure(board, primaryEnemies) {
   primaryEnemies = primaryEnemies || []
   var claimed = 0
+  var removedEnemies = []
   for (var trailIndex = 0; trailIndex < board.trail.length; trailIndex++) {
     var trailPoint = board.trail[trailIndex]
     if (cellAt(board, trailPoint.x, trailPoint.y) !== CLAIMED) claimed++
@@ -152,6 +140,7 @@ function resolveClosure(board, primaryEnemies) {
 
   var visited = new Array(board.width * board.height).fill(false)
   var directions = [{ x: 1, y: 0 }, { x: -1, y: 0 }, { x: 0, y: 1 }, { x: 0, y: -1 }]
+  var components = []
   for (var y = 1; y < board.height - 1; y++) {
     for (var x = 1; x < board.width - 1; x++) {
       var startIndex = indexOf(board, x, y)
@@ -174,12 +163,41 @@ function resolveClosure(board, primaryEnemies) {
           }
         }
       }
-      if (!componentContainsEnemy(board, component, primaryEnemies)) {
-        for (var componentIndex = 0; componentIndex < component.length; componentIndex++) {
-          setCell(board, component[componentIndex].x, component[componentIndex].y, CLAIMED)
-          claimed++
-        }
-      }
+      components.push(component)
+    }
+  }
+
+  var retainedIndex = -1
+  var retainedSize = -1
+  for (var componentIndex = 0; componentIndex < components.length; componentIndex++) {
+    if (components[componentIndex].length > retainedSize) {
+      retainedIndex = componentIndex
+      retainedSize = components[componentIndex].length
+    }
+  }
+
+  var newlyClaimed = {}
+  for (var fillIndex = 0; fillIndex < components.length; fillIndex++) {
+    if (fillIndex === retainedIndex) continue
+    var filledComponent = components[fillIndex]
+    for (var pointIndex = 0; pointIndex < filledComponent.length; pointIndex++) {
+      var filledPoint = filledComponent[pointIndex]
+      setCell(board, filledPoint.x, filledPoint.y, CLAIMED)
+      newlyClaimed[indexOf(board, filledPoint.x, filledPoint.y)] = true
+      claimed++
+    }
+  }
+
+  var enemyIndex = 0
+  while (enemyIndex < primaryEnemies.length) {
+    var enemy = primaryEnemies[enemyIndex]
+    var enemyX = Math.round(enemy.x)
+    var enemyY = Math.round(enemy.y)
+    if (inBounds(board, enemyX, enemyY) && newlyClaimed[indexOf(board, enemyX, enemyY)]) {
+      removedEnemies.push(enemy)
+      primaryEnemies.splice(enemyIndex, 1)
+    } else {
+      enemyIndex++
     }
   }
 
@@ -189,7 +207,7 @@ function resolveClosure(board, primaryEnemies) {
   board.lastDirection = { x: 0, y: 0 }
   board.claimedInterior = Math.round(claimedRatio(board) * (board.width - 2) * (board.height - 2))
   if (claimed > 0) board.boundaryPaths = rebuildBoundaryPath(board)
-  return { claimed: claimed, ratio: claimedRatio(board) }
+  return { claimed: claimed, ratio: claimedRatio(board), removedEnemies: removedEnemies }
 }
 
 function createPrimaryEnemy(x, y, vx, vy, speed) {

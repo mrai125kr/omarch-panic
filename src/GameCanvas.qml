@@ -163,6 +163,24 @@ Item {
   }
 
   Rectangle {
+    anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: root.height * 0.024 }
+    width: hintText.implicitWidth + root.width * 0.045
+    height: hintText.implicitHeight + root.height * 0.018
+    color: Theme.background
+    border.color: Theme.muted
+    border.width: 1
+    visible: root.controller && root.controller.showControlHint && root.controller.state === "playing"
+    Text {
+      id: hintText
+      anchors.centerIn: parent
+      text: "ARROWS · MOVE    HOLD SPACE · DRAW\nRELEASE SPACE · RETRACT    SPACE · RESUME"
+      horizontalAlignment: Text.AlignHCenter
+      color: Theme.signal
+      font.family: Theme.fontFamily; font.pixelSize: Math.max(11, root.height * 0.019); font.bold: true
+    }
+  }
+
+  Rectangle {
     anchors { left: parent.left; right: parent.right; top: hud.bottom; leftMargin: root.width * 0.12; rightMargin: root.width * 0.12 }
     height: 1
     color: Theme.muted

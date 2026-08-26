@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import "../src"
+import "../src/BoardEngine.js" as BoardEngine
 
 TestCase {
   name: "GameController"
@@ -27,7 +28,9 @@ TestCase {
     compare(game.roundIndex, 0)
     compare(game.lives, 3)
     compare(game.state, "round-intro")
-    compare(game.secondsRemaining, 90)
+    compare(game.secondsRemaining, 82)
+    compare(game.playerSpeed, 30)
+    compare(game.roundClearTarget, 0.95)
   }
 
   function test_round_intro_transitions_after_one_point_five_seconds() {
@@ -80,9 +83,11 @@ TestCase {
   function test_timer_runs_while_drawing_and_retracting() {
     const game = makeGame()
     game.startCampaign(); game.beginPlayForTest()
+    game.primaryEnemies = []
+    game.sparks = []
     game.pressKey(Qt.Key_Space)
     advanceFrames(game, 1100)
-    verify(game.secondsRemaining < 90)
+    verify(game.secondsRemaining < 82)
     game.releaseKey(Qt.Key_Space)
     const afterDrawing = game.secondsRemaining
     advanceFrames(game, 1100)
@@ -142,5 +147,73 @@ TestCase {
     advanceFrames(game, 64000)
     verify(game.speedMultiplier <= 1.35)
     verify(game.speedMultiplier > 1.3)
+  }
+
+  function test_round_clear_threshold_is_exactly_ninety_five_percent() {
+    const game = makeGame()
+    verify(!game._isRoundClear(0.9499))
+    verify(game._isRoundClear(0.95))
+  }
+
+  function test_held_space_rearms_after_non_clearing_closure() {
+    const game = makeGame()
+    game.startCampaign(); game.beginPlayForTest()
+    game.primaryEnemies = []
+    game.sparks = []
+    game.pressKey(Qt.Key_Space)
+    game.pressKey(Qt.Key_Right)
+    advanceFrames(game, 50)
+    game.releaseKey(Qt.Key_Right)
+    game.pressKey(Qt.Key_Up)
+    advanceFrames(game, 1200)
+
+    compare(game.state, "playing")
+    verify(game.spaceHeld)
+    compare(game.board.mode, "drawing")
+    compare(game.board.trail.length, 0)
+    compare(game.board.origin.x, game.board.player.x)
+    compare(game.board.origin.y, game.board.player.y)
+    compare(game.board.player.y, 0)
+
+    game.releaseKey(Qt.Key_Space)
+    verify(!game.spaceHeld)
+    compare(game.board.mode, "boundary")
+  }
+
+  function test_control_hint_lifecycle() {
+    const game = makeGame()
+    game.startCampaign(); game.beginPlayForTest()
+    verify(game.showControlHint)
+
+    game.pressKey(Qt.Key_Up)
+    advanceFrames(game, 50)
+    verify(!game.showControlHint)
+    game.releaseKey(Qt.Key_Up)
+
+    game.startRound(1); game.beginPlayForTest()
+    verify(!game.showControlHint)
+    advanceFrames(game, 4990)
+    verify(!game.showControlHint)
+    advanceFrames(game, 20)
+    verify(game.showControlHint)
+
+    game.pressKey(Qt.Key_Down)
+    advanceFrames(game, 50)
+    verify(!game.showControlHint)
+  }
+
+  function test_enemy_touching_active_trail_loses_exactly_one_life() {
+    const game = makeGame()
+    game.startCampaign(); game.beginPlayForTest()
+    game.sparks = []
+    game.pressKey(Qt.Key_Space)
+    BoardEngine.stepPlayer(game.board, 1, 0)
+    game.primaryEnemies = [BoardEngine.createPrimaryEnemy(1, game.board.player.y, 1, 0, 0)]
+
+    game.advance(17)
+    compare(game.state, "life-lost")
+    compare(game.lives, 2)
+    game.advance(100)
+    compare(game.lives, 2)
   }
 }

@@ -145,15 +145,44 @@ TestCase {
     compare(board.trail.length, 0)
   }
 
-  function test_fill_claims_only_enemy_free_component() {
+  function addVerticalTrail(board, x) {
+    board.trail = []
+    for (let y = 1; y < board.height - 1; y++) {
+      BoardEngine.setCellForTest(board, x, y, BoardEngine.TRAIL)
+      board.trail.push({ x: x, y: y })
+    }
+  }
+
+  function test_closure_keeps_largest_component_and_removes_captured_enemy_in_place() {
     const board = BoardEngine.createBoard(10, 8, 0, 3)
-    BoardEngine.pressSpace(board)
-    for (let x = 0; x < 5; x++) BoardEngine.stepPlayer(board, 1, 0)
-    while (board.player.y > 0) BoardEngine.stepPlayer(board, 0, -1)
-    const result = BoardEngine.resolveClosure(board, [{ x: 7, y: 4 }])
-    verify(result.claimed > 0)
+    addVerticalTrail(board, 4)
+    const capturedEnemy = { x: 2, y: 3 }
+    const retainedEnemy = { x: 7, y: 4 }
+    const enemies = [capturedEnemy, retainedEnemy]
+
+    const result = BoardEngine.resolveClosure(board, enemies)
+
     compare(BoardEngine.cellAt(board, 2, 2), BoardEngine.CLAIMED)
     compare(BoardEngine.cellAt(board, 7, 4), BoardEngine.UNCLAIMED)
+    compare(enemies.length, 1)
+    compare(enemies[0], retainedEnemy)
+    compare(result.removedEnemies.length, 1)
+    compare(result.removedEnemies[0], capturedEnemy)
+  }
+
+  function test_equal_component_tie_keeps_first_discovered_component() {
+    const board = BoardEngine.createBoard(9, 8, 0, 3)
+    addVerticalTrail(board, 4)
+    const rightEnemy = { x: 6, y: 3 }
+    const enemies = [rightEnemy]
+
+    const result = BoardEngine.resolveClosure(board, enemies)
+
+    compare(BoardEngine.cellAt(board, 2, 2), BoardEngine.UNCLAIMED)
+    compare(BoardEngine.cellAt(board, 6, 2), BoardEngine.CLAIMED)
+    compare(enemies.length, 0)
+    compare(result.removedEnemies.length, 1)
+    compare(result.removedEnemies[0], rightEnemy)
   }
 
   function test_percentage_excludes_outer_border() {
