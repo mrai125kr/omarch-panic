@@ -219,7 +219,7 @@ TestCase {
     fuzzyCompare(game._roundElapsedMilliseconds, elapsed, 0.000001)
   }
 
-  function test_resumed_life_ignores_damage_for_one_second_then_can_be_hit() {
+  function test_moving_boss_escapes_during_grace_without_hit_at_expiry() {
     const game = makeGame()
     game.startCampaign(); game.beginPlayForTest()
     game.loseLifeForTest()
@@ -229,17 +229,41 @@ TestCase {
     game.stage.minors = []
     game.stage.projectiles = []
     const player = BoardEngine.playerPosition(game.board)
-    game.stage.boss.x = player.x
+    game.stage.boss.x = player.x + 0.49
     game.stage.boss.y = player.y
-    game.stage.boss.speed = 0
+    game.stage.boss.vx = 1
+    game.stage.boss.vy = 0
+    game.stage.boss.speed = 2
+    game.stage.boss.redirectMs = 100000
+    const initialBossX = game.stage.boss.x
 
     game._fixedStep(999)
     compare(game.state, "playing")
     compare(game.lives, 2)
+    verify(game.stage.boss.x > initialBossX + 1)
     game._fixedStep(1)
     compare(game.state, "playing")
     compare(game.lives, 2)
     game._fixedStep(1)
+    compare(game.state, "playing")
+    compare(game.lives, 2)
+  }
+
+  function test_active_trail_contact_still_damages_during_grace() {
+    const game = makeGame()
+    game.startCampaign(); game.beginPlayForTest()
+    game.loseLifeForTest()
+    game.advance(600)
+    game.stage.minors = []
+    game.stage.projectiles = []
+    BoardEngine.advancePlayer(game.board, 1, 0, 0.25, true)
+    const connector = game.board.connector.start
+    game.stage.boss.x = (connector.from.x + connector.to.x) * 0.5
+    game.stage.boss.y = (connector.from.y + connector.to.y) * 0.5
+    game.stage.boss.speed = 0
+
+    game._fixedStep(1)
+
     compare(game.state, "life-lost")
     compare(game.lives, 1)
   }
@@ -430,7 +454,50 @@ TestCase {
 
     compare(game.state, "life-lost")
     compare(game.lives, 2)
-    fuzzyCompare(game.secondsRemaining, 0, 0.001)
+    fuzzyCompare(game.secondsRemaining, 180, 0.001)
+  }
+
+  function test_non_final_timeout_refills_clock_without_chaining_lives() {
+    const game = makeGame()
+    game.startCampaign(); game.beginPlaying(); clearHazards(game)
+    const board = game.board
+    const stage = game.stage
+    game.claimRatio = 0.31
+    game.hudWarning = true
+    game.speedMultiplier = 1.35
+
+    game.advance(180000)
+
+    compare(game.state, "life-lost")
+    compare(game.lives, 2)
+    verify(game.board === board)
+    verify(game.stage === stage)
+    fuzzyCompare(game.claimRatio, 0.31, 0.000001)
+    fuzzyCompare(game.secondsRemaining, 180, 0.001)
+    fuzzyCompare(game._roundElapsedMilliseconds, 0, 0.001)
+    verify(!game.hudWarning)
+    fuzzyCompare(game.speedMultiplier, 1, 0.001)
+
+    game.advance(600)
+    game.advance(5000)
+
+    compare(game.state, "playing")
+    compare(game.lives, 2)
+    fuzzyCompare(game.secondsRemaining, 175, 0.001)
+  }
+
+  function test_third_timeout_still_enters_game_over() {
+    const game = makeGame()
+    game.startCampaign(); game.beginPlaying(); clearHazards(game)
+
+    game.advance(180000)
+    game.advance(600)
+    game.advance(180000)
+    game.advance(600)
+    game.advance(180000)
+
+    compare(game.state, "game-over")
+    compare(game.lives, 0)
   }
 
   function test_most_recent_direction_has_priority() {

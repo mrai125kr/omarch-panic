@@ -285,7 +285,8 @@ function touchesActiveTrail(board, point) {
   return false
 }
 
-function projectileContact(board, projectileValue, playerPosition) {
+function projectileContact(board, projectileValue, playerPosition,
+                           ignoreDirectPlayerContact) {
   if (projectileValue.kind === "slow-field") {
     var dx = projectileValue.x - playerPosition.x
     var dy = projectileValue.y - playerPosition.y
@@ -295,12 +296,14 @@ function projectileContact(board, projectileValue, playerPosition) {
   if (BoardEngine.cellAt(board, Math.round(projectileValue.x), Math.round(projectileValue.y)) === BoardEngine.TRAIL)
     return "projectile-trail"
   if (touchesActiveTrail(board, projectileValue)) return "projectile-trail"
+  if (ignoreDirectPlayerContact) return ""
   var playerDx = projectileValue.x - playerPosition.x
   var playerDy = projectileValue.y - playerPosition.y
   return playerDx * playerDx + playerDy * playerDy <= 0.25 ? "projectile-player" : ""
 }
 
-function advanceProjectiles(board, stage, dtMs, playerPosition) {
+function advanceProjectiles(board, stage, dtMs, playerPosition,
+                            ignoreDirectPlayerContact) {
   var reason = ""
   var status = ""
   var index = 0
@@ -313,7 +316,8 @@ function advanceProjectiles(board, stage, dtMs, playerPosition) {
     var stepMs = activeMs / steps
     var remove = activeMs <= 0
     for (var step = 0; step < steps && !remove; step++) {
-      var contact = projectileContact(board, shot, playerPosition)
+      var contact = projectileContact(board, shot, playerPosition,
+        ignoreDirectPlayerContact)
       if (contact) {
         if (contact === "player-slow") status = contact
         else reason = contact
@@ -323,7 +327,8 @@ function advanceProjectiles(board, stage, dtMs, playerPosition) {
       turnToward(shot, playerPosition, stepMs)
       shot.x += shot.vx * stepDistance
       shot.y += shot.vy * stepDistance
-      contact = projectileContact(board, shot, playerPosition)
+      contact = projectileContact(board, shot, playerPosition,
+        ignoreDirectPlayerContact)
       if (contact) {
         if (contact === "player-slow") status = contact
         else reason = contact
@@ -362,13 +367,14 @@ function resolveCapture(stage, newlyClaimed, width) {
   return { removedMinors: removedMinors, itemEffect: itemEffect }
 }
 
-function collisionReason(board, enemy, playerPosition) {
+function collisionReason(board, enemy, playerPosition,
+                         ignoreDirectPlayerContact) {
   var x = Math.round(enemy.x)
   var y = Math.round(enemy.y)
   if (BoardEngine.cellAt(board, x, y) === BoardEngine.TRAIL)
     return enemy.kind + "-trail"
   if (touchesActiveTrail(board, enemy)) return enemy.kind + "-trail"
-  if (playerPosition) {
+  if (playerPosition && !ignoreDirectPlayerContact) {
     var playerDx = enemy.x - playerPosition.x
     var playerDy = enemy.y - playerPosition.y
     if (playerDx * playerDx + playerDy * playerDy <= 0.25)
@@ -385,13 +391,15 @@ function redirect(enemy) {
   enemy.redirectMs += 700 + enemy.seed % 1000
 }
 
-function advanceEnemy(board, enemy, dtMs, playerPosition, speedMultiplier) {
+function advanceEnemy(board, enemy, dtMs, playerPosition, speedMultiplier,
+                      ignoreDirectPlayerContact) {
   var distance = Math.max(0, enemy.speed * speedMultiplier * dtMs / 1000)
   var steps = Math.max(1, Math.ceil(distance / 0.25))
   var stepDistance = distance / steps
   var stepMs = dtMs / steps
   for (var step = 0; step < steps; step++) {
-    var reason = collisionReason(board, enemy, playerPosition)
+    var reason = collisionReason(board, enemy, playerPosition,
+      ignoreDirectPlayerContact)
     if (reason) return reason
     enemy.redirectMs -= stepMs
     while (enemy.redirectMs <= 0) redirect(enemy)
@@ -421,14 +429,17 @@ function advanceEnemy(board, enemy, dtMs, playerPosition, speedMultiplier) {
     }
     enemy.x = nextX
     enemy.y = nextY
-    reason = collisionReason(board, enemy, playerPosition)
+    reason = collisionReason(board, enemy, playerPosition,
+      ignoreDirectPlayerContact)
     if (reason) return reason
   }
   return ""
 }
 
-function advance(board, stage, dtMs, playerPosition) {
+function advance(board, stage, dtMs, playerPosition, options) {
   dtMs = Math.max(0, Number(dtMs) || 0)
+  var ignoreDirectPlayerContact = options
+    && options.ignoreDirectPlayerContact === true
   var effects = stage.effects
   var previousAttackElapsed = stage.attackElapsedMs
   stage.attackElapsedMs += dtMs
@@ -436,11 +447,14 @@ function advance(board, stage, dtMs, playerPosition) {
 
   var speedMultiplier = effects.enemyFreezeMs > 0 ? 0 : (effects.enemySlowMs > 0 ? 0.60 : 1)
   var reason = stage.boss
-    ? advanceEnemy(board, stage.boss, dtMs, playerPosition, speedMultiplier) : ""
+    ? advanceEnemy(board, stage.boss, dtMs, playerPosition, speedMultiplier,
+      ignoreDirectPlayerContact) : ""
   for (var index = 0; !reason && index < stage.minors.length; index++)
-    reason = advanceEnemy(board, stage.minors[index], dtMs, playerPosition, speedMultiplier)
+    reason = advanceEnemy(board, stage.minors[index], dtMs, playerPosition,
+      speedMultiplier, ignoreDirectPlayerContact)
   var projectileResult = reason ? { reason: "", status: "" }
-    : advanceProjectiles(board, stage, dtMs, playerPosition)
+    : advanceProjectiles(board, stage, dtMs, playerPosition,
+      ignoreDirectPlayerContact)
   if (!reason) reason = projectileResult.reason
   var attackResult = updateAttack(board, stage, previousAttackElapsed, playerPosition)
   updateItems(board, stage)

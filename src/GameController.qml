@@ -258,7 +258,7 @@ QtObject {
     speedMultiplier = Math.min(1.35,
       BoardEngine.speedMultiplier(elapsedFraction, 1, round.speedRamp))
     if (secondsRemaining > 0) return true
-    _loseLife(false)
+    _loseLife(false, true)
     return false
   }
 
@@ -301,13 +301,14 @@ QtObject {
       }
     }
 
+    const damageGraceActive = _damageGraceMilliseconds > 0
     const hazards = GalsPanicEngine.advance(board, stage, milliseconds,
-      BoardEngine.playerPosition(board))
+      BoardEngine.playerPosition(board),
+      { ignoreDirectPlayerContact: damageGraceActive })
     _stageRevision++
     if (hazards.telegraphed) soundRequested("attack")
     if (hazards.emitted > 0) soundRequested("attack")
-    const damageGraceActive = _damageGraceMilliseconds > 0
-    if (hazards.hit && !damageGraceActive) _loseLife(false)
+    if (hazards.hit) _loseLife(false)
     else if (hazards.status === "player-slow")
       stage.effects.playerSlowMs = Math.max(stage.effects.playerSlowMs, 2500)
     if (state === "playing")
@@ -445,7 +446,7 @@ QtObject {
     state = _pausedState
   }
 
-  function _loseLife(ignoreGuard) {
+  function _loseLife(ignoreGuard, timedOut) {
     if (_hitGuarded && !ignoreGuard) return
     _hitGuarded = true
     clearInput()
@@ -456,6 +457,13 @@ QtObject {
     if (lives <= 0) {
       state = "game-over"
     } else {
+      if (timedOut === true) {
+        _roundElapsedMilliseconds = 0
+        secondsRemaining = round.seconds
+        hudWarning = secondsRemaining <= 20
+        speedMultiplier = 1
+        _lastWarningSecond = 11
+      }
       BoardEngine.cancelActiveDraw(board)
       GalsPanicEngine.consumeImmediateAttack(stage)
       _stageRevision++

@@ -19,7 +19,9 @@ clock; GameCanvas owns render strategy and HUD copy.
 2. Add failing controller tests proving a non-final death keeps board/stage
    identity, ratio, timer and enemies, cancels the active cut, clears the
    immediate attack, resumes directly after 600 ms, and prevents damage during
-   a one-second grace period.
+   a one-second direct-contact grace period. Enemy/projectile simulation and
+   active-trail damage remain live during grace. A non-final timeout preserves
+   round progress but refills the clock and resets warning/speed pressure.
 3. Add `BoardEngine.cancelActiveDraw(board)` and the narrow stage hazard reset
    needed to consume the hit.
 4. Replace `_createRoundInstance()` in the life-lost transition with same-round

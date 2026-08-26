@@ -67,6 +67,33 @@ TestCase {
     compare(result.reason, "")
   }
 
+  function test_ignored_direct_contacts_keep_hazard_simulation_running() {
+    const board = BoardEngine.createBoard(20, 12, 0, 6)
+    const stage = GalsPanicEngine.createStage(board, roundFixture("aimed"))
+    const player = { x: 10, y: 6 }
+    stage.minors = []
+    stage.boss.x = 10.49; stage.boss.y = 6
+    stage.boss.vx = 1; stage.boss.vy = 0
+    stage.boss.speed = 2; stage.boss.redirectMs = 100000
+    stage.projectiles = [
+      { kind: "projectile", x: 10, y: 6, vx: 1, vy: 0,
+        speed: 2, ttlMs: 1000, turnRate: 0 },
+      { kind: "projectile", x: 15, y: 6, vx: 1, vy: 0,
+        speed: 0, ttlMs: 50, turnRate: 0 }
+    ]
+    stage.attackElapsedMs = stage.attackIntervalMs - 700
+
+    const result = GalsPanicEngine.advance(board, stage, 100, player,
+      { ignoreDirectPlayerContact: true })
+
+    verify(!result.hit)
+    verify(stage.boss.x > 10.49)
+    compare(stage.projectiles.length, 1)
+    verify(stage.projectiles[0].x > 10)
+    compare(stage.telegraphTarget.x, player.x)
+    compare(stage.telegraphTarget.y, player.y)
+  }
+
   function test_same_round_seed_replays_same_motion() {
     const boardA = BoardEngine.createBoard(40, 24, 0, 12)
     const boardB = BoardEngine.createBoard(40, 24, 0, 12)
@@ -240,7 +267,8 @@ TestCase {
     stage.boss.speed = 0
 
     const result = GalsPanicEngine.advance(board, stage, 1,
-      BoardEngine.playerPosition(board))
+      BoardEngine.playerPosition(board),
+      { ignoreDirectPlayerContact: true })
 
     verify(result.hit)
     compare(result.reason, "boss-trail")

@@ -20,8 +20,15 @@ current contour position is retained. Held input is cleared.
 
 The damaging event is consumed. Hostile projectiles and the current telegraph
 are cleared, while enemies and accumulated stage progression remain. When play
-resumes, a one-second grace window ignores damaging contacts while simulation
-continues, preventing an immediate repeated death at the same geometry.
+resumes, a one-second grace window ignores direct enemy-to-player and
+projectile-to-player damage without pausing enemy movement, projectile motion,
+expiry, or attack targeting. A newly started active trail remains vulnerable
+during grace.
+
+A non-final timeout preserves the same round state but refills the round clock
+and resets its warning and speed-pressure state before the 600 ms resume beat.
+This prevents an already exhausted clock from consuming the remaining lives.
+Ordinary non-final hits continue to preserve the current timer value.
 
 The third life loss still enters `game-over`; explicit retry remains a fresh
 round with three lives.
@@ -53,10 +60,13 @@ screens continue to omit a percentage result.
 ## Acceptance
 
 - A first or second death preserves board identity, stage identity, revealed
-  cells and ratio, timer value, and enemy state.
+  cells and ratio, and enemy state; ordinary hits also preserve timer value.
 - An active cut is cancelled to its exact safe contour origin before resume.
 - After 600 ms the controller enters `playing`, not `round-intro`, with one
-  second of hit grace.
+  second of direct-contact grace while hazards continue simulating and active
+  trails remain vulnerable.
+- A non-final timeout refills the round timer and pressure state without
+  replacing the board, stage, or revealed progress.
 - A third death still enters `game-over`.
 - Production elapsed time uses sub-millisecond precision.
 - Static and dynamic canvases request private threaded rendering.
