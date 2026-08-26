@@ -158,3 +158,47 @@ direction changes, avatar/trail smoothness, and pause/close/reopen scenarios wer
 not re-claimed in this follow-up because live input was explicitly stopped after
 the choppiness report. The reported smooth-motion acceptance criterion therefore
 remains unresolved for this exact restarted instance.
+
+## Task 6C final installed live verification
+
+Fresh verification at 2026-08-26 20:09 KST used runtime commit
+`c4a94e58929fe22da06ca2977441c51f52b58f53`.
+
+- The full repository offscreen suite passed 131 tests with 0 failed, 0 skipped,
+  and 0 blacklisted. `qmllint` exited 0 with only the already documented dynamic
+  shell-import/type-resolution warnings. `omarchy plugin validate .` and
+  `git diff --check` both exited 0.
+- The repository runtime replaced
+  `~/.config/omarchy/plugins/io.github.mrai.omarch-panic`, after which the shell
+  plugin registry was rescanned and the plugin enabled. Repository and installed
+  sorted SHA-256 manifests each contained 39 files, produced a zero-byte diff,
+  and both hashed to
+  `ab04895a0c6fbabe0082fd05b4e9fba6e0c75ecc0a6b5a4f7354757c250a4ef4`.
+- A required full `omarchy restart shell` replaced Quickshell PID 13428 with PID
+  14697 before the overlay was summoned. The live client then measured 1200×750
+  at `[360,180]`, was floating, and was the focused window.
+- `/tmp/omarch-panic-task6c-smoothness-accepted.mp4` is a 1200×750 H.264,
+  60 fps, 6.733618-second game-region capture containing 404 frames. The game was
+  temporarily moved to an otherwise empty workspace, so the fixed recording
+  region contains only the game surface and wallpaper visible through its
+  transparency; it does not capture unrelated windows or desktop content.
+- One Space press entered the intro, which advanced automatically into play
+  without another press. The clip shows `TIME 03:00` on entry and the expected
+  countdown through `02:56`. A continuously held Space input then drew right,
+  turned up and left using arrows, closed a 3% region, travelled along the new
+  boundary, and began a second cut before Space was released.
+- Live playback and a dense every-three-frame (50 ms) inspection of frames
+  150–207 show the DHH avatar and fractional trail endpoint advancing at every
+  sample, including through the right-to-up turn, with no recurring stopped-frame
+  then jump cadence. GPU Screen Recorder reported 60–61 update and damage fps
+  throughout the accepted clip.
+- The boss and both minor enemies remain visually distinct and change position
+  during the clip. After the 3% closure, the claimed portrait, scanlines, and
+  cell-aligned topology remain fixed while the avatar, trail, boss, and minors
+  continue moving. `/tmp/omarch-panic-task6c-live-projectile.png` additionally
+  records the live aimed projectile with the boss and both minors present.
+
+The overlay was hidden after QA, leaving zero `Omarch Panic` clients, and the
+desktop was returned to workspace 1. Task 6C's live smooth-motion acceptance
+criterion is resolved for the exact restarted installed runtime; no blocker
+remains.
