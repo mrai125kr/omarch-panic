@@ -1,0 +1,334 @@
+import QtQuick
+import "BoardEngine.js" as BoardEngine
+import "RoundData.js" as RoundData
+
+QtObject {
+  id: root
+
+  property string state: "closed"
+  property int roundIndex: -1
+  property var round: null
+  property var board: null
+  property int lives: 3
+  property real secondsRemaining: 0
+  property real claimRatio: 0
+  property var heldDirections: ({})
+  property bool spaceHeld: false
+  property bool hudWarning: false
+  property real speedMultiplier: 1
+  property bool autoTick: true
+  property bool testHooksEnabled: !autoTick
+
+  property var primaryEnemies: []
+  property var sparks: []
+
+  readonly property real fixedStepMilliseconds: 1000 / 60
+  readonly property int maximumCatchUpSteps: 5
+  readonly property real playerSpeed: 18
+
+  property real _accumulatedMilliseconds: 0
+  property real _stateElapsedMilliseconds: 0
+  property real _roundElapsedMilliseconds: 0
+  property real _movementProgress: 0
+  property var _directionOrder: []
+  property bool _hitGuarded: false
+  property int _lastWarningSecond: 11
+  property string _pausedState: "playing"
+
+  signal frameChanged()
+  signal soundRequested(string name)
+  signal closeRequested()
+
+  property Timer tickTimer: Timer {
+    interval: 16
+    repeat: true
+    running: root.autoTick
+    onTriggered: root.advance(interval)
+  }
+
+  function showTitle() {
+    clearInput()
+    state = "title"
+    roundIndex = -1
+    round = null
+    board = null
+    primaryEnemies = []
+    sparks = []
+    secondsRemaining = 0
+    claimRatio = 0
+    hudWarning = false
+    speedMultiplier = 1
+    _accumulatedMilliseconds = 0
+  }
+
+  function startCampaign() {
+    lives = 3
+    startRound(0)
+  }
+
+  function startRound(index) {
+    const selectedRound = RoundData.at(index)
+    if (!selectedRound)
+      throw new Error("round index out of range: " + index)
+    roundIndex = index
+    round = selectedRound
+    _createRoundInstance()
+    state = "round-intro"
+    _stateElapsedMilliseconds = 0
+    frameChanged()
+  }
+
+  function _createRoundInstance() {
+    clearInput()
+    board = BoardEngine.createBoard(120, 68, 0, 34)
+    BoardEngine.rebuildBoundaryPath(board)
+    primaryEnemies = []
+    for (let index = 0; index < round.primaryEnemies; index++) {
+      const x = 40 + index * 40
+      const y = 22 + index * 22
+      const vx = index % 2 === 0 ? 1 : -1
+      primaryEnemies.push(BoardEngine.createPrimaryEnemy(x, y, vx, 0.7, 7))
+    }
+    sparks = []
+    for (let sparkIndex = 0; sparkIndex < round.sparks; sparkIndex++)
+      sparks.push(BoardEngine.createSpark(0, sparkIndex % 2 === 0 ? 1 : -1, 8))
+    secondsRemaining = round.seconds
+    claimRatio = 0
+    hudWarning = secondsRemaining <= 20
+    speedMultiplier = 1
+    _roundElapsedMilliseconds = 0
+    _movementProgress = 0
+    _accumulatedMilliseconds = 0
+    _hitGuarded = false
+    _lastWarningSecond = 11
+  }
+
+  function pressKey(key) {
+    if (key === Qt.Key_Escape) {
+      if (state === "playing") pause()
+      else if (state === "paused") resume()
+      else closeRequested()
+      return
+    }
+    if (key === Qt.Key_Space) {
+      if (state === "round-clear") {
+        nextRound()
+        return
+      }
+      if (state !== "playing" || spaceHeld) return
+      spaceHeld = true
+      BoardEngine.pressSpace(board)
+      soundRequested("trail")
+      frameChanged()
+      return
+    }
+    const direction = _directionForKey(key)
+    if (!direction || state !== "playing") return
+    const directions = Object.assign({}, heldDirections)
+    directions[key] = true
+    heldDirections = directions
+    const order = _directionOrder.filter(function(value) { return value !== key })
+    order.push(key)
+    _directionOrder = order
+  }
+
+  function releaseKey(key) {
+    if (key === Qt.Key_Space) {
+      if (!spaceHeld) return
+      spaceHeld = false
+      if (state === "playing") {
+        BoardEngine.releaseSpace(board)
+        if (board.mode === "retracting") soundRequested("retract")
+        frameChanged()
+      }
+      return
+    }
+    const direction = _directionForKey(key)
+    if (!direction) return
+    const directions = Object.assign({}, heldDirections)
+    delete directions[key]
+    heldDirections = directions
+    _directionOrder = _directionOrder.filter(function(value) { return value !== key })
+  }
+
+  function _directionForKey(key) {
+    if (key === Qt.Key_Left) return { x: -1, y: 0 }
+    if (key === Qt.Key_Right) return { x: 1, y: 0 }
+    if (key === Qt.Key_Up) return { x: 0, y: -1 }
+    if (key === Qt.Key_Down) return { x: 0, y: 1 }
+    return null
+  }
+
+  function _activeDirection() {
+    for (let index = _directionOrder.length - 1; index >= 0; index--) {
+      const key = _directionOrder[index]
+      if (heldDirections[key]) return _directionForKey(Number(key))
+    }
+    return null
+  }
+
+  function advance(milliseconds) {
+    if (typeof milliseconds !== "number" || !isFinite(milliseconds) || milliseconds <= 0)
+      return
+    _accumulatedMilliseconds += milliseconds
+    let steps = 0
+    while (_accumulatedMilliseconds >= fixedStepMilliseconds && steps < maximumCatchUpSteps) {
+      _fixedStep(fixedStepMilliseconds)
+      _accumulatedMilliseconds -= fixedStepMilliseconds
+      steps++
+    }
+    if (steps === maximumCatchUpSteps && _accumulatedMilliseconds >= fixedStepMilliseconds)
+      _accumulatedMilliseconds = _accumulatedMilliseconds % fixedStepMilliseconds
+  }
+
+  function _fixedStep(milliseconds) {
+    if (state === "round-intro") {
+      _stateElapsedMilliseconds += milliseconds
+      if (_stateElapsedMilliseconds >= 1500) {
+        state = "playing"
+        _stateElapsedMilliseconds = 0
+      }
+      frameChanged()
+      return
+    }
+    if (state === "life-lost") {
+      _stateElapsedMilliseconds += milliseconds
+      if (_stateElapsedMilliseconds >= 600) {
+        _createRoundInstance()
+        state = "round-intro"
+        _stateElapsedMilliseconds = 0
+      }
+      frameChanged()
+      return
+    }
+    if (state !== "playing") return
+
+    const dt = milliseconds / 1000
+    _roundElapsedMilliseconds += milliseconds
+    const previousSeconds = secondsRemaining
+    secondsRemaining = Math.max(0, round.seconds - _roundElapsedMilliseconds / 1000)
+    hudWarning = secondsRemaining <= 20
+    _emitWarnings(previousSeconds, secondsRemaining)
+    const elapsedFraction = Math.min(1, _roundElapsedMilliseconds / (round.seconds * 1000))
+    speedMultiplier = Math.min(1.35,
+      BoardEngine.speedMultiplier(elapsedFraction, 1, round.speedRamp))
+
+    if (secondsRemaining <= 0) {
+      _loseLife(false)
+      frameChanged()
+      return
+    }
+
+    const normalDistance = playerSpeed * dt
+    if (board.mode === "retracting")
+      BoardEngine.advanceRetraction(board, normalDistance)
+    else {
+      const direction = _activeDirection()
+      if (direction) {
+        _movementProgress += normalDistance
+        while (_movementProgress >= 1) {
+          const result = BoardEngine.stepPlayer(board, direction.x, direction.y)
+          _movementProgress -= 1
+          if (!result.moved) break
+          soundRequested(board.mode === "drawing" ? "trail" : "move")
+          if (result.closed) {
+            const closure = BoardEngine.resolveClosure(board, primaryEnemies)
+            claimRatio = closure.ratio
+            sparks.forEach(function(spark) { spark.path = 0 })
+            soundRequested("claim")
+            if (claimRatio >= 0.8) {
+              _clearRound()
+              frameChanged()
+              return
+            }
+            break
+          }
+        }
+      }
+    }
+
+    const collision = BoardEngine.advanceEnemies(board, primaryEnemies, sparks, dt,
+      speedMultiplier, round.trailBias)
+    if (collision.hit) _loseLife(false)
+    claimRatio = BoardEngine.claimedRatio(board)
+    frameChanged()
+  }
+
+  function _emitWarnings(previousRemaining, currentRemaining) {
+    const previousWhole = Math.ceil(previousRemaining)
+    const currentWhole = Math.ceil(currentRemaining)
+    for (let second = Math.min(10, previousWhole - 1); second >= Math.max(1, currentWhole); second--) {
+      if (second < _lastWarningSecond) {
+        soundRequested("warning")
+        _lastWarningSecond = second
+      }
+    }
+  }
+
+  function clearInput() {
+    heldDirections = ({})
+    _directionOrder = []
+    if (spaceHeld && board) BoardEngine.releaseSpace(board)
+    spaceHeld = false
+  }
+
+  function pause() {
+    if (state !== "playing") return
+    _pausedState = state
+    clearInput()
+    state = "paused"
+  }
+
+  function resume() {
+    if (state !== "paused") return
+    state = _pausedState
+  }
+
+  function _loseLife(ignoreGuard) {
+    if (_hitGuarded && !ignoreGuard) return
+    _hitGuarded = true
+    clearInput()
+    lives--
+    soundRequested("hit")
+    _stateElapsedMilliseconds = 0
+    state = lives <= 0 ? "game-over" : "life-lost"
+  }
+
+  function retryRound() {
+    if (roundIndex < 0) return
+    lives = 3
+    startRound(roundIndex)
+  }
+
+  function _clearRound() {
+    clearInput()
+    soundRequested("clear")
+    state = roundIndex === RoundData.count() - 1 ? "ending" : "round-clear"
+  }
+
+  function nextRound() {
+    if (state !== "round-clear") return
+    startRound(roundIndex + 1)
+  }
+
+  function _requireTestHooks() {
+    if (!testHooksEnabled) throw new Error("test hook disabled")
+  }
+
+  function beginPlayForTest() {
+    _requireTestHooks()
+    if (state !== "round-intro") throw new Error("round is not in intro")
+    state = "playing"
+    _stateElapsedMilliseconds = 0
+  }
+
+  function loseLifeForTest() {
+    _requireTestHooks()
+    _loseLife(true)
+  }
+
+  function clearRoundForTest() {
+    _requireTestHooks()
+    _clearRound()
+  }
+}
