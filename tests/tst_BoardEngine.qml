@@ -61,24 +61,33 @@ TestCase {
     compare(board.mode, "boundary")
   }
 
-  function test_initial_spark_path_is_one_closed_adjacent_perimeter_with_corners() {
-    const board = BoardEngine.createBoard(8, 6, 0, 3)
-    const paths = BoardEngine.rebuildBoundaryPath(board)
-    compare(paths.length, 1)
-    const path = paths[0]
-    compare(path.length, 24)
-    const seen = ({})
-    for (let index = 0; index < path.length; index++) {
-      const point = path[index]
-      const next = path[(index + 1) % path.length]
-      compare(Math.abs(next.x - point.x) + Math.abs(next.y - point.y), 1)
-      seen[point.x + "," + point.y] = true
+  function test_sparks_remain_on_canonical_cycle_after_multiple_laps_both_directions() {
+    const board = concaveContourBoard()
+    const cycleIndex = 0
+    const cycle = board.contour.cycles[cycleIndex]
+    verify(cycle.length > 4)
+    const cycleSegments = ({})
+    for (let index = 0; index < cycle.length; index++)
+      cycleSegments[cycle[index]] = true
+
+    for (let directionIndex = 0; directionIndex < 2; directionIndex++) {
+      const direction = directionIndex === 0 ? 1 : -1
+      const spark = BoardEngine.createSpark(cycleIndex, direction, 3.25)
+      for (let sample = 0; sample < cycle.length * 3 + 5; sample++) {
+        BoardEngine.advanceEnemies(board, [], [spark], 0.37, 1, 0)
+        verify(cycleSegments[spark.segmentIndex] === true)
+        verify(spark.offset >= 0 && spark.offset <= 1)
+        const segment = board.contour.segments[spark.segmentIndex]
+        const x = segment.x1 + segment.dx * spark.offset
+        const y = segment.y1 + segment.dy * spark.offset
+        const cross = (x - segment.x1) * segment.dy
+          - (y - segment.y1) * segment.dx
+        fuzzyCompare(cross, 0, 0.000001)
+      }
+      compare(spark.cycleIndex, cycleIndex)
+      compare(spark.direction, direction)
+      fuzzyCompare(spark.speed, 3.25, 0.000001)
     }
-    verify(seen["0,0"])
-    verify(seen["7,0"])
-    verify(seen["7,5"])
-    verify(seen["0,5"])
-    compare(Object.keys(seen).length, path.length)
   }
 
   function test_rejects_direct_reverse_without_closing() {
@@ -692,9 +701,14 @@ TestCase {
     BoardEngine.setCellForTest(board, 1, 3, BoardEngine.UNCLAIMED)
     const enemy = BoardEngine.createPrimaryEnemy(1, 3, 1, 0, 0)
     compare(BoardEngine.advanceEnemies(board, [enemy], [], 0, 1, 0).reason, "primary-player")
-    board.boundaryPaths = [[{ x: 1, y: 3 }, { x: 1, y: 2 }]]
-    const spark = BoardEngine.createSpark(0, 1, 0)
-    compare(BoardEngine.advanceEnemies(board, [], [spark], 0, 1, 0).reason, "spark-player")
+
+    const sparkBoard = BoardEngine.createBoard(12, 8, 0, 3)
+    const cycleIndex = BoardEngine.boundaryCycleIndex(sparkBoard)
+    const spark = BoardEngine.createSpark(cycleIndex, 1, 0)
+    spark.segmentIndex = sparkBoard.boundary.segmentIndex
+    spark.offset = sparkBoard.boundary.offset
+    compare(BoardEngine.advanceEnemies(sparkBoard, [], [spark], 0, 1, 0).reason,
+      "spark-player")
   }
 
   function test_redirect_rate_changes_deterministic_open_space_cadence() {

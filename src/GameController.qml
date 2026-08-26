@@ -114,7 +114,7 @@ QtObject {
   function _createRoundInstance() {
     clearInput()
     board = BoardEngine.createBoard(120, 68, 0, 34)
-    BoardEngine.rebuildBoundaryPath(board)
+    BoardEngine.rebuildContour(board)
     stage = GalsPanicEngine.createStage(board, round)
     secondsRemaining = round.seconds
     claimRatio = 0

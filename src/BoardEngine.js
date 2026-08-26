@@ -26,7 +26,7 @@ function createBoard(width, height, startX, startY) {
     mode: "boundary", trail: [], motion: null,
     originBoundary: null, connector: null,
     lastDirection: { x: 0, y: 0 }, claimedInterior: 0,
-    directionSeed: 1, boundaryPaths: [], contour: null,
+    directionSeed: 1, contour: null,
     boundary: { segmentIndex: -1, offset: 0.5 }, topologyRevision: 0
   }
   for (var x = 0; x < width; x++) { setCell(board, x, 0, CLAIMED); setCell(board, x, height - 1, CLAIMED) }
@@ -681,7 +681,6 @@ function resolveClosure(board, boss, minorEnemies) {
   board.lastDirection = { x: 0, y: 0 }
   board.claimedInterior = Math.round(claimedRatio(board) * (board.width - 2) * (board.height - 2))
   if (claimed > 0) {
-    board.boundaryPaths = rebuildBoundaryPath(board)
     rebuildContour(board)
     bindClosureBoundary(board, finalConnector, retainedCells)
   }
@@ -696,74 +695,14 @@ function createPrimaryEnemy(x, y, vx, vy, speed) {
   return { x: x, y: y, vx: vx / length, vy: vy / length, speed: speed, redirectProgress: 0 }
 }
 
-function createSpark(pathIndex, direction, speed) {
-  return { path: pathIndex, index: 0, direction: direction < 0 ? -1 : 1, progress: 0, speed: speed }
-}
-
-function isBoundaryCell(board, x, y) {
-  if (cellAt(board, x, y) !== CLAIMED) return false
-  if (x === 0 || y === 0 || x === board.width - 1 || y === board.height - 1)
-    return true
-  return cellAt(board, x + 1, y) === UNCLAIMED || cellAt(board, x - 1, y) === UNCLAIMED ||
-         cellAt(board, x, y + 1) === UNCLAIMED || cellAt(board, x, y - 1) === UNCLAIMED
-}
-
-function rebuildBoundaryPath(board) {
-  var hasInteriorClaimed = false
-  for (var interiorY = 1; interiorY < board.height - 1 && !hasInteriorClaimed; interiorY++)
-    for (var interiorX = 1; interiorX < board.width - 1; interiorX++)
-      if (cellAt(board, interiorX, interiorY) === CLAIMED) {
-        hasInteriorClaimed = true
-        break
-      }
-  if (!hasInteriorClaimed) {
-    var perimeter = []
-    for (var topX = 0; topX < board.width; topX++) perimeter.push({ x: topX, y: 0 })
-    for (var rightY = 1; rightY < board.height; rightY++)
-      perimeter.push({ x: board.width - 1, y: rightY })
-    for (var bottomX = board.width - 2; bottomX >= 0; bottomX--)
-      perimeter.push({ x: bottomX, y: board.height - 1 })
-    for (var leftY = board.height - 2; leftY > 0; leftY--)
-      perimeter.push({ x: 0, y: leftY })
-    board.boundaryPaths = [perimeter]
-    return board.boundaryPaths
+function createSpark(cycleIndex, direction, speed) {
+  return {
+    cycleIndex: cycleIndex,
+    segmentIndex: -1,
+    offset: direction < 0 ? 1 : 0,
+    direction: direction < 0 ? -1 : 1,
+    speed: speed
   }
-  var boundary = {}
-  var points = []
-  for (var y = 0; y < board.height; y++) {
-    for (var x = 0; x < board.width; x++) {
-      if (isBoundaryCell(board, x, y)) {
-        boundary[indexOf(board, x, y)] = true
-        points.push({ x: x, y: y })
-      }
-    }
-  }
-
-  var paths = []
-  var visited = {}
-  var directions = [{ x: 1, y: 0 }, { x: 0, y: 1 }, { x: -1, y: 0 }, { x: 0, y: -1 }]
-  function walk(point, path) {
-    var pointIndex = indexOf(board, point.x, point.y)
-    visited[pointIndex] = true
-    path.push({ x: point.x, y: point.y })
-    for (var i = 0; i < directions.length; i++) {
-      var next = { x: point.x + directions[i].x, y: point.y + directions[i].y }
-      var nextIndex = indexOf(board, next.x, next.y)
-      if (boundary[nextIndex] && !visited[nextIndex]) {
-        walk(next, path)
-        path.push({ x: point.x, y: point.y })
-      }
-    }
-  }
-  for (var pointIndex = 0; pointIndex < points.length; pointIndex++) {
-    var point = points[pointIndex]
-    if (visited[indexOf(board, point.x, point.y)]) continue
-    var path = []
-    walk(point, path)
-    if (path.length > 0) paths.push(path)
-  }
-  board.boundaryPaths = paths
-  return paths
 }
 
 function nextDirectionChoice(board, count) {
@@ -849,19 +788,46 @@ function advancePrimaryEnemy(board, enemy, dt, speedMultiplierValue, trailBias, 
   return ""
 }
 
+function sparkPosition(board, spark) {
+  if (!board.contour || spark.segmentIndex < 0
+      || spark.segmentIndex >= board.contour.segments.length) return null
+  return ContourEngine.position(board.contour, spark.segmentIndex, spark.offset)
+}
+
+function sparkTouchesPlayer(board, spark) {
+  var sparkPoint = sparkPosition(board, spark)
+  if (!sparkPoint) return false
+  var playerPoint = playerPosition(board)
+  var dx = sparkPoint.x - playerPoint.x
+  var dy = sparkPoint.y - playerPoint.y
+  return dx * dx + dy * dy <= 0.25
+}
+
 function advanceSpark(board, spark, dt, speedMultiplierValue) {
-  var paths = board.boundaryPaths || []
-  var path = paths[spark.path]
-  if (!path || path.length === 0) return ""
-  spark.progress += Math.max(0, spark.speed * speedMultiplierValue * dt)
-  while (spark.progress >= 1) {
-    spark.index = (spark.index + spark.direction + path.length) % path.length
-    spark.progress -= 1
-    var point = path[spark.index]
-    if (point.x === board.player.x && point.y === board.player.y) return "spark-player"
+  var cycles = board.contour ? board.contour.cycles : []
+  var cycle = cycles[spark.cycleIndex]
+  if (!cycle || cycle.length === 0) return ""
+  if (cycle.indexOf(spark.segmentIndex) < 0) {
+    spark.segmentIndex = cycle[0]
+    spark.offset = spark.direction < 0 ? 1 : 0
   }
-  var current = path[spark.index % path.length]
-  return current.x === board.player.x && current.y === board.player.y ? "spark-player" : ""
+  if (sparkTouchesPlayer(board, spark)) return "spark-player"
+
+  var remaining = Math.max(0, spark.speed * speedMultiplierValue * dt)
+  while (remaining > 0.000001) {
+    var available = spark.direction > 0 ? 1 - spark.offset : spark.offset
+    var amount = Math.min(remaining, available)
+    spark.offset = clamp01(spark.offset + spark.direction * amount)
+    remaining -= amount
+    if (sparkTouchesPlayer(board, spark)) return "spark-player"
+    if (amount + 0.000001 < available) break
+    var segment = board.contour.segments[spark.segmentIndex]
+    spark.segmentIndex = spark.direction > 0
+      ? segment.successor : segment.predecessor
+    spark.offset = spark.direction > 0 ? 0 : 1
+    if (sparkTouchesPlayer(board, spark)) return "spark-player"
+  }
+  return ""
 }
 
 function advanceEnemies(board, enemies, sparks, dt, speedMultiplierValue, trailBias, redirectRate) {

@@ -251,6 +251,33 @@ function turnToward(projectileValue, target, stepMs) {
   projectileValue.vy = Math.sin(angle)
 }
 
+function pointToSegmentSquared(point, segment) {
+  var dx = segment.x2 - segment.x1
+  var dy = segment.y2 - segment.y1
+  var lengthSquared = dx * dx + dy * dy
+  if (lengthSquared <= 0.000000000001) {
+    var zeroDx = point.x - segment.x1
+    var zeroDy = point.y - segment.y1
+    return zeroDx * zeroDx + zeroDy * zeroDy
+  }
+  var offset = ((point.x - segment.x1) * dx
+              + (point.y - segment.y1) * dy) / lengthSquared
+  offset = Math.max(0, Math.min(1, offset))
+  var nearestX = segment.x1 + dx * offset
+  var nearestY = segment.y1 + dy * offset
+  var pointDx = point.x - nearestX
+  var pointDy = point.y - nearestY
+  return pointDx * pointDx + pointDy * pointDy
+}
+
+function touchesActiveTrail(board, point) {
+  var segments = BoardEngine.activeTrailSegments(board)
+  for (var index = 0; index < segments.length; index++)
+    if (pointToSegmentSquared(point, segments[index]) <= 0.25)
+      return true
+  return false
+}
+
 function projectileContact(board, projectileValue, playerPosition) {
   if (projectileValue.kind === "slow-field") {
     var dx = projectileValue.x - playerPosition.x
@@ -260,6 +287,7 @@ function projectileContact(board, projectileValue, playerPosition) {
   }
   if (BoardEngine.cellAt(board, Math.round(projectileValue.x), Math.round(projectileValue.y)) === BoardEngine.TRAIL)
     return "projectile-trail"
+  if (touchesActiveTrail(board, projectileValue)) return "projectile-trail"
   var playerDx = projectileValue.x - playerPosition.x
   var playerDy = projectileValue.y - playerPosition.y
   return playerDx * playerDx + playerDy * playerDy <= 0.25 ? "projectile-player" : ""
@@ -332,6 +360,7 @@ function collisionReason(board, enemy, playerPosition) {
   var y = Math.round(enemy.y)
   if (BoardEngine.cellAt(board, x, y) === BoardEngine.TRAIL)
     return enemy.kind + "-trail"
+  if (touchesActiveTrail(board, enemy)) return enemy.kind + "-trail"
   if (playerPosition && x === Math.round(playerPosition.x) && y === Math.round(playerPosition.y))
     return enemy.kind + "-player"
   return ""

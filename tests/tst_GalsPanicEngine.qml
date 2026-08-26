@@ -185,6 +185,41 @@ TestCase {
     compare(result.reason, "projectile-trail")
   }
 
+  function test_projectile_touching_start_connector_reports_trail_hit() {
+    const board = BoardEngine.createBoard(20, 12, 0, 6)
+    BoardEngine.advancePlayer(board, 1, 0, 0.25, true)
+    const connector = board.connector.start
+    const stage = GalsPanicEngine.createStage(board, roundFixture("aimed"))
+    stage.boss = null; stage.minors = []
+    stage.projectiles = [{ kind: "projectile",
+      x: (connector.from.x + connector.to.x) * 0.5,
+      y: (connector.from.y + connector.to.y) * 0.5,
+      vx: 1, vy: 0, speed: 0, ttlMs: 1000, turnRate: 0 }]
+
+    const result = GalsPanicEngine.advance(board, stage, 1,
+      BoardEngine.playerPosition(board))
+
+    verify(result.hit)
+    compare(result.reason, "projectile-trail")
+  }
+
+  function test_enemy_touching_start_connector_reports_trail_hit() {
+    const board = BoardEngine.createBoard(20, 12, 0, 6)
+    BoardEngine.advancePlayer(board, 1, 0, 0.25, true)
+    const connector = board.connector.start
+    const stage = GalsPanicEngine.createStage(board, roundFixture("aimed"))
+    stage.minors = []; stage.projectiles = []
+    stage.boss.x = (connector.from.x + connector.to.x) * 0.5
+    stage.boss.y = (connector.from.y + connector.to.y) * 0.5
+    stage.boss.speed = 0
+
+    const result = GalsPanicEngine.advance(board, stage, 1,
+      BoardEngine.playerPosition(board))
+
+    verify(result.hit)
+    compare(result.reason, "boss-trail")
+  }
+
   function test_projectile_cannot_collide_beyond_remaining_lifetime() {
     const board = BoardEngine.createBoard(40, 24, 0, 12)
     BoardEngine.setCellForTest(board, 6, 12, BoardEngine.TRAIL)

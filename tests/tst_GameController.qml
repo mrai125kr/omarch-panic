@@ -73,6 +73,30 @@ TestCase {
     game.stage.projectiles = []
   }
 
+  function contourIsConcave(board) {
+    for (let cycleIndex = 0; cycleIndex < board.contour.cycles.length; cycleIndex++) {
+      const cycle = board.contour.cycles[cycleIndex]
+      let leftTurns = 0
+      let rightTurns = 0
+      for (let index = 0; index < cycle.length; index++) {
+        const first = board.contour.segments[cycle[index]]
+        const second = board.contour.segments[cycle[(index + 1) % cycle.length]]
+        const cross = first.dx * second.dy - first.dy * second.dx
+        if (cross > 0) leftTurns++
+        else if (cross < 0) rightTurns++
+      }
+      if (leftTurns > 0 && rightTurns > 0) return true
+    }
+    return false
+  }
+
+  function keyForDirection(dx, dy) {
+    if (dx < 0) return Qt.Key_Left
+    if (dx > 0) return Qt.Key_Right
+    if (dy < 0) return Qt.Key_Up
+    return Qt.Key_Down
+  }
+
   function test_campaign_starts_with_three_lives() {
     const game = makeGame()
     game.startCampaign()
@@ -417,17 +441,26 @@ TestCase {
     compare(spaceSpy.count, 1)
     compare(game.board.mode, "boundary")
     compare(game.board.trail.length, 0)
-    compare(game.board.player.y, 0)
+    verify(BoardEngine.pointIsOnContour(game.board,
+      BoardEngine.playerPosition(game.board)))
+    verify(contourIsConcave(game.board))
 
     game.releaseKey(Qt.Key_Up)
-    const closureX = game.board.player.x
-    game.pressKey(Qt.Key_Right)
+    const closurePosition = BoardEngine.playerPosition(game.board)
+    let segment = game.board.contour.segments[game.board.boundary.segmentIndex]
+    const boundaryKey = keyForDirection(segment.dx, segment.dy)
+    game.pressKey(boundaryKey)
     advanceFrames(game, 40)
-    game.releaseKey(Qt.Key_Right)
-    verify(game.board.player.x > closureX)
+    game.releaseKey(boundaryKey)
+    const movedPosition = BoardEngine.playerPosition(game.board)
+    verify(Math.abs(movedPosition.x - closurePosition.x)
+      + Math.abs(movedPosition.y - closurePosition.y) > 0.5)
     compare(game.board.mode, "boundary")
 
-    game.pressKey(Qt.Key_Down)
+    segment = game.board.contour.segments[game.board.boundary.segmentIndex]
+    const inwardKey = keyForDirection(segment.unclaimedX - segment.claimedX,
+      segment.unclaimedY - segment.claimedY)
+    game.pressKey(inwardKey)
     advanceFrames(game, 40)
     verify(game.spaceHeld)
     compare(spaceSpy.count, 1)
@@ -609,9 +642,11 @@ TestCase {
     const boosted = makeGame(); boosted.startCampaign(); boosted.beginPlayForTest(); clearHazards(boosted)
     normal.pressKey(Qt.Key_Up); boosted.pressKey(Qt.Key_Up)
     boosted.stage.effects.playerSpeedMs = 1000
+    const normalStart = BoardEngine.playerPosition(normal.board).y
+    const boostedStart = BoardEngine.playerPosition(boosted.board).y
     normal.advance(17); boosted.advance(17)
-    const normalForward = 34 - BoardEngine.playerPosition(normal.board).y
-    const boostedForward = 34 - BoardEngine.playerPosition(boosted.board).y
+    const normalForward = normalStart - BoardEngine.playerPosition(normal.board).y
+    const boostedForward = boostedStart - BoardEngine.playerPosition(boosted.board).y
     fuzzyCompare(boostedForward / normalForward, 1.25, 0.02)
     boosted.stage.effects.playerSlowMs = 1000
     fuzzyCompare(boosted._playerEffectMultiplier(), 0.875, 0.001)
@@ -627,8 +662,16 @@ TestCase {
       game.releaseKey(Qt.Key_Space)
     }
     boosted.stage.effects.playerSpeedMs = 1000
+    const normalRetractionStart = BoardEngine.playerPosition(normal.board)
+    const boostedRetractionStart = BoardEngine.playerPosition(boosted.board)
     normal.advance(17); boosted.advance(17)
-    verify(boosted.board.motion.t > normal.board.motion.t)
-    fuzzyCompare(boosted.board.motion.t / normal.board.motion.t, 1.25, 0.02)
+    const normalPosition = BoardEngine.playerPosition(normal.board)
+    const boostedPosition = BoardEngine.playerPosition(boosted.board)
+    const normalRetraction = Math.abs(normalPosition.x - normalRetractionStart.x)
+      + Math.abs(normalPosition.y - normalRetractionStart.y)
+    const boostedRetraction = Math.abs(boostedPosition.x - boostedRetractionStart.x)
+      + Math.abs(boostedPosition.y - boostedRetractionStart.y)
+    verify(boostedRetraction > normalRetraction)
+    fuzzyCompare(boostedRetraction / normalRetraction, 1.25, 0.02)
   }
 }
