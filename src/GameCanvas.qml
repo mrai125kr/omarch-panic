@@ -580,13 +580,13 @@ Item {
         const revision = root._frameRevision
         if (!root.board) return 0
         const position = root.displayedPlayer(root.board)
-        return (position.x + 0.5) * playerPlayfieldClip.width / root.board.width - width / 2
+        return position.x * playerPlayfieldClip.width / root.board.width - width / 2
       }
       y: {
         const revision = root._frameRevision
         if (!root.board) return 0
         const position = root.displayedPlayer(root.board)
-        return (position.y + 0.5) * playerPlayfieldClip.height / root.board.height - height / 2
+        return position.y * playerPlayfieldClip.height / root.board.height - height / 2
       }
 
       Image {

@@ -146,6 +146,30 @@ TestCase {
     }
   }
 
+  function test_avatar_pixel_center_matches_canonical_segment_offsets() {
+    const canvas = createTemporaryObject(subject, null)
+    const board = BoardEngine.createBoard(8, 6, 0, 2)
+    const segmentIndex = board.boundary.segmentIndex
+    const offsets = [0, 0.5, 1]
+    const avatar = findChild(canvas, "playerAvatarFrame")
+    const playerClip = findChild(canvas, "playerPlayfieldClip")
+    verify(avatar !== null)
+    verify(playerClip !== null)
+    canvas.controller.board = board
+    canvas.controller.presentationPosition = null
+
+    for (let index = 0; index < offsets.length; index++) {
+      BoardEngine.setBoundaryPositionForTest(board, segmentIndex, offsets[index])
+      canvas.controller.frameChanged()
+      wait(0)
+      const position = BoardEngine.playerPosition(board)
+      fuzzyCompare(avatar.x + avatar.width / 2,
+        position.x * playerClip.width / board.width, 0.0001)
+      fuzzyCompare(avatar.y + avatar.height / 2,
+        position.y * playerClip.height / board.height, 0.0001)
+    }
+  }
+
   function test_drawing_player_keeps_authoritative_trail_position() {
     const canvas = createTemporaryObject(subject, this)
     const board = {
