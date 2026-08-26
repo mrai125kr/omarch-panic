@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 import QtTest
 import "../src"
 
@@ -11,10 +12,14 @@ TestCase {
 
   Component {
     id: canvasSubject
-    GameCanvas {
+    Window {
       width: 1200
       height: 750
-      controller: testCase.canvasController
+      visible: true
+      GameCanvas {
+        anchors.fill: parent
+        controller: testCase.canvasController
+      }
     }
   }
 
@@ -56,11 +61,11 @@ TestCase {
     const canvas = createTemporaryObject(canvasSubject, this)
     const panel = findChild(canvas, "gameplayBioPanel")
     verify(panel !== null)
-    verify(!canvas.showPatronBio)
+    verify(!panel.visible)
     compare(controller.state, "playing")
 
     controller.claimRatio = 0.01
-    tryCompare(canvas, "showPatronBio", true)
+    tryCompare(panel, "visible", true)
     compare(findChild(canvas, "gameplayBioName").text, "JASON FRIED · 37signals")
     compare(findChild(canvas, "gameplayBioText").text,
       "Cofounder and CEO of 37signals, the company behind Basecamp and HEY.")
@@ -76,13 +81,18 @@ TestCase {
     canvasController = controller
     const canvas = createTemporaryObject(canvasSubject, this)
     const panel = findChild(canvas, "gameplayBioPanel")
-    verify(canvas.showPatronBio)
+    verify(panel.visible)
 
     const retractingBoard = Object.assign({}, controller.board)
     retractingBoard.mode = "retracting"
     controller.board = retractingBoard
-    tryCompare(canvas, "showPatronBio", false)
+    tryCompare(panel, "visible", false)
     compare(controller.state, "playing")
+
+    const boundaryBoard = Object.assign({}, controller.board)
+    boundaryBoard.mode = "boundary"
+    controller.board = boundaryBoard
+    tryCompare(panel, "visible", true)
     canvas.destroy()
     wait(0)
     canvasController = null
