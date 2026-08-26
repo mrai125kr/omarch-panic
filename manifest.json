@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.mrai.omarch-panic",
+  "name": "Omarch Panic",
+  "version": "1.0.0",
+  "author": "mrai125kr",
+  "description": "A ten-round territory-capture game celebrating Omarchy's $10M milestone.",
+  "kinds": ["bar-widget", "overlay"],
+  "entryPoints": { "barWidget": "BarWidget.qml", "overlay": "OmarchPanic.qml" },
+  "barWidget": {
+    "displayName": "Omarch Panic",
+    "description": "Launch the $10M celebration game",
+    "category": "Other",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}
