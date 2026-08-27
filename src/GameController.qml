@@ -23,11 +23,26 @@ QtObject {
   property string monitorIdentity: ""
 
   property var stage: null
-  readonly property var boss: stage ? stage.boss : null
-  readonly property var minorEnemies: stage ? stage.minors : []
-  readonly property var projectiles: stage ? stage.projectiles : []
-  readonly property var fieldItem: stage ? stage.item : null
-  readonly property var activeEffects: stage ? stage.effects : ({})
+  readonly property var boss: {
+    const revision = _stageRevision
+    return stage ? stage.boss : null
+  }
+  readonly property var minorEnemies: {
+    const revision = _stageRevision
+    return stage ? stage.minors : []
+  }
+  readonly property var projectiles: {
+    const revision = _stageRevision
+    return stage ? stage.projectiles : []
+  }
+  readonly property var fieldItem: {
+    const revision = _stageRevision
+    return stage ? stage.item : null
+  }
+  readonly property var activeEffects: {
+    const revision = _stageRevision
+    return stage ? stage.effects : ({})
+  }
   readonly property var telegraphTarget: {
     const revision = _stageRevision
     return stage ? stage.telegraphTarget : null
@@ -38,9 +53,10 @@ QtObject {
   }
 
   readonly property real fixedStepMilliseconds: 1000 / 60
-  readonly property int maximumCatchUpSteps: 5
+  readonly property real maximumSimulationFrameMilliseconds: 1000
   readonly property real playerSpeed: 30
   readonly property real roundClearTarget: 0.80
+  readonly property real directionBufferMilliseconds: 200
 
   property real _accumulatedMilliseconds: 0
   property real _stateElapsedMilliseconds: 0
@@ -51,10 +67,15 @@ QtObject {
   property string _pausedState: "playing"
   property real _stationaryMilliseconds: 0
   property var _roundStartCell: ({ x: 0, y: 0 })
+  property var _bufferedDirection: null
+  property real _bufferedDirectionMilliseconds: 0
+  property bool _drawStartRequiresFreshInput: false
+  property bool _adjacentDrawArmed: false
   property var _presentationPreviousPosition: null
   property var _presentationCurrentPosition: null
   property var presentationPosition: null
   property int _stageRevision: 0
+  property int _stageSeedSequence: 0
   property real _damageGraceMilliseconds: 0
 
   signal frameChanged()
@@ -116,7 +137,8 @@ QtObject {
     clearInput()
     board = BoardEngine.createBoard(120, 68, 0, 34)
     BoardEngine.rebuildContour(board)
-    stage = GalsPanicEngine.createStage(board, round)
+    _stageSeedSequence++
+    stage = GalsPanicEngine.createStage(board, round, _stageSeedSequence)
     secondsRemaining = round.seconds
     claimRatio = 0
     hudWarning = secondsRemaining <= 20
@@ -127,6 +149,8 @@ QtObject {
     _damageGraceMilliseconds = 0
     _lastWarningSecond = 11
     _stationaryMilliseconds = 0
+    _drawStartRequiresFreshInput = false
+    _adjacentDrawArmed = false
     _roundStartCell = { x: board.player.x, y: board.player.y }
     showControlHint = roundIndex === 0
     _snapPresentation()
@@ -146,6 +170,8 @@ QtObject {
       }
       if (state !== "playing" || spaceHeld) return
       spaceHeld = true
+      _drawStartRequiresFreshInput = false
+      _adjacentDrawArmed = true
       BoardEngine.pressSpace(board)
       soundRequested("trail")
       frameChanged()
@@ -154,12 +180,16 @@ QtObject {
     const direction = _directionForKey(key)
     if (!direction || state !== "playing") return
     if (autoRepeat === true) return
+    _drawStartRequiresFreshInput = false
+    _adjacentDrawArmed = true
     const directions = Object.assign({}, heldDirections)
     directions[key] = true
     heldDirections = directions
     const order = _directionOrder.filter(function(value) { return value !== key })
     order.push(key)
     _directionOrder = order
+    _bufferedDirection = { x: direction.x, y: direction.y }
+    _bufferedDirectionMilliseconds = directionBufferMilliseconds
   }
 
   function releaseKey(key, autoRepeat) {
@@ -191,37 +221,116 @@ QtObject {
   }
 
   function _activeDirection() {
+    const candidates = _heldDirectionCandidates()
+    return candidates.length > 0 ? candidates[0] : null
+  }
+
+  function _heldDirectionCandidates() {
+    const candidates = []
     for (let index = _directionOrder.length - 1; index >= 0; index--) {
       const key = _directionOrder[index]
-      if (heldDirections[key]) return _directionForKey(Number(key))
+      if (heldDirections[key]) candidates.push(_directionForKey(Number(key)))
     }
-    return null
+    return candidates
+  }
+
+  function _directionsMatch(first, second) {
+    return first && second && first.x === second.x && first.y === second.y
+  }
+
+  function _movementDirectionCandidates() {
+    const held = _heldDirectionCandidates()
+    if (!_bufferedDirection) return held
+    const candidates = [_bufferedDirection]
+    for (let index = 0; index < held.length; index++)
+      if (!_directionsMatch(held[index], _bufferedDirection))
+        candidates.push(held[index])
+    return candidates
+  }
+
+  function _directionWasApplied(before, after, direction) {
+    return (after.x - before.x) * direction.x
+      + (after.y - before.y) * direction.y > 0.000001
+  }
+
+  function _advancePlayerWithHeldDirections(normalDistance) {
+    const candidates = _movementDirectionCandidates()
+    if (candidates.length === 0) {
+      return board.motion
+        ? BoardEngine.advancePlayer(board, 0, 0, normalDistance, spaceHeld)
+        : null
+    }
+    let lastResult = null
+    for (let index = 0; index < candidates.length; index++) {
+      const direction = candidates[index]
+      const before = BoardEngine.playerPosition(board)
+      const wasOnBoundary = board.mode === "boundary"
+      lastResult = BoardEngine.advancePlayer(board, direction.x, direction.y,
+        normalDistance, spaceHeld && !_drawStartRequiresFreshInput,
+        _adjacentDrawArmed)
+      const after = BoardEngine.playerPosition(board)
+      if (wasOnBoundary && board.mode === "boundary" && lastResult.moved)
+        _adjacentDrawArmed = false
+      if (_directionsMatch(direction, _bufferedDirection)
+          && _directionWasApplied(before, after, direction)) {
+        _bufferedDirection = null
+        _bufferedDirectionMilliseconds = 0
+      }
+      if (lastResult.moved || lastResult.closed) return lastResult
+    }
+    return lastResult
+  }
+
+  function _ageBufferedDirection(milliseconds) {
+    if (!_bufferedDirection) return
+    _bufferedDirectionMilliseconds = Math.max(0,
+      _bufferedDirectionMilliseconds - milliseconds)
+    if (_bufferedDirectionMilliseconds <= 0.0001) {
+      _bufferedDirection = null
+      _bufferedDirectionMilliseconds = 0
+    }
   }
 
   function advance(milliseconds) {
     if (typeof milliseconds !== "number" || !isFinite(milliseconds) || milliseconds <= 0)
       return
+    const simulationMilliseconds = Math.min(milliseconds,
+      maximumSimulationFrameMilliseconds)
+    const creditedMilliseconds = autoTick ? simulationMilliseconds : milliseconds
     if (state === "round-intro" || state === "life-lost") {
-      _advanceStateTimer(milliseconds)
+      _advanceStateTimer(creditedMilliseconds)
       return
     }
     const wasPlaying = state === "playing"
-    if (wasPlaying && !_advanceRoundClock(milliseconds)) {
+    if (wasPlaying && !autoTick
+        && milliseconds > maximumSimulationFrameMilliseconds) {
+      if (!_advanceRoundClock(creditedMilliseconds)) {
+        _accumulatedMilliseconds = 0
+        frameChanged()
+        return
+      }
       _accumulatedMilliseconds = 0
+      _refreshPresentation()
       frameChanged()
       return
     }
-    _accumulatedMilliseconds += milliseconds
-    let steps = 0
-    while (_accumulatedMilliseconds >= fixedStepMilliseconds && steps < maximumCatchUpSteps) {
+    _accumulatedMilliseconds += simulationMilliseconds
+    while (_accumulatedMilliseconds + 0.000001 >= fixedStepMilliseconds) {
+      if (wasPlaying && !_advanceRoundClock(fixedStepMilliseconds)) {
+        _accumulatedMilliseconds = 0
+        frameChanged()
+        return
+      }
       _fixedStep(fixedStepMilliseconds)
-      _accumulatedMilliseconds -= fixedStepMilliseconds
-      steps++
+      _accumulatedMilliseconds = Math.max(0,
+        _accumulatedMilliseconds - fixedStepMilliseconds)
+      if (state !== "playing") {
+        _accumulatedMilliseconds = 0
+        break
+      }
     }
-    if (steps === maximumCatchUpSteps && _accumulatedMilliseconds >= fixedStepMilliseconds)
-      _accumulatedMilliseconds = _accumulatedMilliseconds % fixedStepMilliseconds
-    if (wasPlaying) {
-      if (state === "playing") _refreshPresentation()
+    if (wasPlaying && state === "playing") {
+      _refreshPresentation()
       frameChanged()
     }
   }
@@ -276,11 +385,8 @@ QtObject {
         _hideControlHintForMovement()
       }
     } else {
-      const direction = _activeDirection()
-      if (direction || board.motion) {
-        const dx = direction ? direction.x : 0
-        const dy = direction ? direction.y : 0
-        const result = BoardEngine.advancePlayer(board, dx, dy, normalDistance, spaceHeld)
+      const result = _advancePlayerWithHeldDirections(normalDistance)
+      if (result) {
         if (result.moved) {
           movedThisStep = true
           _hideControlHintForMovement()
@@ -288,6 +394,8 @@ QtObject {
           else if (result.reason === "boundary") soundRequested("move")
         }
         if (result.closed) {
+          _drawStartRequiresFreshInput = true
+          _adjacentDrawArmed = false
           const closure = BoardEngine.resolveClosure(board, stage.boss, stage.minors)
           claimRatio = closure.ratio
           const capture = GalsPanicEngine.resolveCapture(stage, closure.newlyClaimed, board.width)
@@ -300,11 +408,15 @@ QtObject {
         }
       }
     }
-
     const damageGraceActive = _damageGraceMilliseconds > 0
     const hazards = GalsPanicEngine.advance(board, stage, milliseconds,
       BoardEngine.playerPosition(board),
-      { ignoreDirectPlayerContact: damageGraceActive })
+      {
+        ignoreDirectPlayerContact: damageGraceActive,
+        pressureMultiplier: speedMultiplier,
+        playerDirection: _activeDirection() || board.lastDirection,
+        playerDrawing: board.mode !== "boundary"
+      })
     _stageRevision++
     if (hazards.telegraphed) soundRequested("attack")
     if (hazards.emitted > 0) soundRequested("attack")
@@ -315,6 +427,7 @@ QtObject {
       _damageGraceMilliseconds = Math.max(0,
         _damageGraceMilliseconds - milliseconds)
     _advanceControlHint(milliseconds, movedThisStep)
+    if (state === "playing") _ageBufferedDirection(milliseconds)
     if (state === "playing")
       _presentationCurrentPosition = BoardEngine.playerPosition(board)
   }
@@ -418,6 +531,10 @@ QtObject {
   function clearInput() {
     heldDirections = ({})
     _directionOrder = []
+    _bufferedDirection = null
+    _bufferedDirectionMilliseconds = 0
+    _drawStartRequiresFreshInput = false
+    _adjacentDrawArmed = false
     if (spaceHeld && board) BoardEngine.releaseSpace(board)
     spaceHeld = false
   }

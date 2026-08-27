@@ -6,12 +6,17 @@ The game uses original generated portrait art presented as respectful, stylized 
 
 ![Omarch Panic gameplay](preview.webp)
 
+## Requirements
+
+- Omarchy Quattro with shell plugin support.
+- No extra runtime packages, services, accounts, or network access are required.
+
 ## Install and launch
 
 Install:
 
 ```bash
-omarchy plugin add https://github.com/mrai/omarch-panic.git --enable
+omarchy plugin add https://github.com/mrai125kr/omarch-panic.git --enable
 ```
 
 Launch by clicking `OP` in the Omarchy bar, or summon the overlay directly over IPC:
@@ -49,6 +54,23 @@ Remove:
 
 ```bash
 omarchy plugin remove io.github.mrai.omarch-panic
+```
+
+## Development and verification
+
+Validate the plugin contract:
+
+```bash
+omarchy plugin validate .
+```
+
+Run the QML test suite and linter on Omarchy:
+
+```bash
+QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
+  /usr/lib/qt6/bin/qmltestrunner -input tests -import . -o -,txt
+/usr/lib/qt6/bin/qmllint -I /usr/share/omarchy/shell \
+  BarWidget.qml OmarchPanic.qml src/*.qml
 ```
 
 ## Privacy and security

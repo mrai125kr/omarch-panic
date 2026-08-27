@@ -428,6 +428,38 @@ TestCase {
     fuzzyCompare(segments[1].x2 - segments[1].x1, 0.5, 0.000001)
   }
 
+  function test_long_trail_contact_geometry_stays_bounded() {
+    const board = BoardEngine.createBoard(120, 68, 0, 34)
+    BoardEngine.advancePlayer(board, 1, 0, 80.5, true)
+    verify(board.trail.length > 70)
+    verify(BoardEngine.activeTrailSegments(board).length > 70)
+
+    let contactSegments = BoardEngine.activeTrailContactSegments(board)
+    compare(contactSegments.length, 1)
+
+    BoardEngine.advancePlayer(board, 0, -1, 0.25, true)
+    contactSegments = BoardEngine.activeTrailContactSegments(board)
+    compare(contactSegments.length, 2)
+    const position = BoardEngine.playerPosition(board)
+    fuzzyCompare(contactSegments[1].x2, position.x, 0.000001)
+    fuzzyCompare(contactSegments[1].y2, position.y, 0.000001)
+  }
+
+  function test_long_straight_render_geometry_allocates_per_turn_not_cell() {
+    const board = BoardEngine.createBoard(120, 68, 0, 34)
+    BoardEngine.advancePlayer(board, 1, 0, 80, true)
+    verify(board.trail.length > 70)
+
+    let segments = BoardEngine.compressedActiveTrailSegments(board,
+      BoardEngine.playerPosition(board))
+    compare(segments.length, 1)
+
+    BoardEngine.advancePlayer(board, 0, -1, 12, true)
+    segments = BoardEngine.compressedActiveTrailSegments(board,
+      BoardEngine.playerPosition(board))
+    compare(segments.length, 2)
+  }
+
   function test_partial_first_edge_release_reverses_continuously_at_one_point_five() {
     const board = BoardEngine.createBoard(12, 8, 0, 3)
     BoardEngine.advancePlayer(board, 1, 0, 0.4, true)
@@ -543,6 +575,47 @@ TestCase {
     board.player = { x: 3, y: 3 }
     verify(!BoardEngine.stepPlayer(board, -1, 0).moved)
     verify(BoardEngine.stepPlayer(board, 0, 1).moved)
+  }
+
+  function test_space_draw_at_created_corner_uses_adjacent_contour_face() {
+    const board = concaveContourBoard()
+    let cornerSegment = -1
+    let drawDirection = null
+
+    for (let index = 0; index < board.contour.segments.length; index++) {
+      const segment = board.contour.segments[index]
+      const successor = board.contour.segments[segment.successor]
+      const currentInward = {
+        x: segment.unclaimedX - segment.claimedX,
+        y: segment.unclaimedY - segment.claimedY
+      }
+      const successorInward = {
+        x: successor.unclaimedX - successor.claimedX,
+        y: successor.unclaimedY - successor.claimedY
+      }
+      if (successorInward.x !== currentInward.x
+          || successorInward.y !== currentInward.y) {
+        if (successorInward.x === -segment.dx
+            && successorInward.y === -segment.dy) continue
+        cornerSegment = index
+        drawDirection = successorInward
+        break
+      }
+    }
+
+    verify(cornerSegment >= 0)
+    BoardEngine.setBoundaryPositionForTest(board, cornerSegment, 1)
+    const corner = BoardEngine.playerPosition(board)
+    const result = BoardEngine.advancePlayer(board, drawDirection.x,
+      drawDirection.y, 0.1, true)
+
+    verify(result.moved)
+    compare(board.mode, "drawing")
+    fuzzyCompare(board.origin.x, corner.x, 0.000001)
+    fuzzyCompare(board.origin.y, corner.y, 0.000001)
+    compare(board.originBoundary.segmentIndex,
+      board.contour.segments[cornerSegment].successor)
+    fuzzyCompare(board.originBoundary.offset, 0, 0.000001)
   }
 
   function filledBoard(width, height) {

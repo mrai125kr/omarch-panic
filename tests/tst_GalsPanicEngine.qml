@@ -8,7 +8,8 @@ TestCase {
 
   function roundFixture(profile) {
     return { minorEnemies: 2, bossProfile: profile, bossSpeed: 7,
-      minorSpeed: 8, attackIntervalMs: 3000, itemIntervalMs: 15000 }
+      minorSpeed: 8, attackIntervalMs: 3000, itemIntervalMs: 15000,
+      redirectRate: 0.16, trailBias: 0.08 }
   }
 
   function test_stage_contains_one_boss_and_diagonal_minors() {
@@ -102,6 +103,92 @@ TestCase {
     GalsPanicEngine.advance(boardA, stageA, 1750, { x: 0, y: 12 })
     GalsPanicEngine.advance(boardB, stageB, 1750, { x: 0, y: 12 })
     compare(JSON.stringify(stageA), JSON.stringify(stageB))
+  }
+
+  function test_seed_salt_changes_retry_trajectory_but_remains_deterministic() {
+    const boardA = BoardEngine.createBoard(40, 24, 0, 12)
+    const boardB = BoardEngine.createBoard(40, 24, 0, 12)
+    const boardC = BoardEngine.createBoard(40, 24, 0, 12)
+    const first = GalsPanicEngine.createStage(boardA, roundFixture("cross"), 11)
+    const second = GalsPanicEngine.createStage(boardB, roundFixture("cross"), 29)
+    const replay = GalsPanicEngine.createStage(boardC, roundFixture("cross"), 11)
+
+    verify(first.boss.seed !== second.boss.seed)
+    compare(JSON.stringify(first), JSON.stringify(replay))
+  }
+
+  function test_stage_carries_current_round_ai_tuning() {
+    const board = BoardEngine.createBoard(40, 24, 0, 12)
+    const stage = GalsPanicEngine.createStage(board, roundFixture("aimed"))
+
+    fuzzyCompare(stage.redirectRate, 0.16, 0.000001)
+    fuzzyCompare(stage.pursuitStrength, 0.08, 0.000001)
+  }
+
+  function test_enemy_steering_changes_with_opposite_player_positions() {
+    const boardA = BoardEngine.createBoard(40, 24, 0, 12)
+    const boardB = BoardEngine.createBoard(40, 24, 0, 12)
+    const left = GalsPanicEngine.createStage(boardA, roundFixture("aimed"), 7)
+    const right = GalsPanicEngine.createStage(boardB, roundFixture("aimed"), 7)
+    left.minors = []; right.minors = []
+    left.projectiles = []; right.projectiles = []
+    left.attackIntervalMs = right.attackIntervalMs = 1000000
+    left.boss.x = right.boss.x = 20
+    left.boss.y = right.boss.y = 12
+    left.boss.vx = right.boss.vx = 0
+    left.boss.vy = right.boss.vy = -1
+
+    GalsPanicEngine.advance(boardA, left, 500, { x: 2, y: 12 })
+    GalsPanicEngine.advance(boardB, right, 500, { x: 37, y: 12 })
+
+    verify(left.boss.vx < -0.05)
+    verify(right.boss.vx > 0.05)
+    verify(Math.abs(left.boss.x - right.boss.x) > 0.05)
+  }
+
+  function test_pressure_multiplier_scales_enemy_motion() {
+    const board = BoardEngine.createBoard(40, 24, 0, 12)
+    const stage = GalsPanicEngine.createStage(board, roundFixture("aimed"))
+    stage.minors = []; stage.projectiles = []
+    stage.attackIntervalMs = 1000000
+    stage.pursuitStrength = 0
+    stage.boss.x = 20; stage.boss.y = 12
+    stage.boss.vx = 1; stage.boss.vy = 0
+    stage.boss.redirectMs = 1000000
+    const before = stage.boss.x
+
+    GalsPanicEngine.advance(board, stage, 100, { x: 2, y: 12 },
+      { pressureMultiplier: 1.35 })
+
+    fuzzyCompare(stage.boss.x - before, stage.boss.speed * 0.1 * 1.35,
+      0.000001)
+  }
+
+  function test_projectile_load_does_not_change_enemy_simulation_speed() {
+    const boardA = BoardEngine.createBoard(40, 24, 0, 12)
+    const boardB = BoardEngine.createBoard(40, 24, 0, 12)
+    const empty = GalsPanicEngine.createStage(boardA, roundFixture("aimed"), 5)
+    const loaded = GalsPanicEngine.createStage(boardB, roundFixture("aimed"), 5)
+    empty.attackIntervalMs = loaded.attackIntervalMs = 1000000
+    for (let index = 0; index < 10; index++) {
+      loaded.projectiles.push({
+        kind: "cross", x: 30 + index * 0.1, y: 18,
+        vx: 1, vy: 0, speed: 0, ttlMs: 5000, turnRate: 0, radius: 0
+      })
+    }
+
+    GalsPanicEngine.advance(boardA, empty, 750, { x: 1, y: 12 },
+      { pressureMultiplier: 1.2 })
+    GalsPanicEngine.advance(boardB, loaded, 750, { x: 1, y: 12 },
+      { pressureMultiplier: 1.2 })
+
+    fuzzyCompare(loaded.boss.x, empty.boss.x, 0.000001)
+    fuzzyCompare(loaded.boss.y, empty.boss.y, 0.000001)
+    compare(loaded.minors.length, empty.minors.length)
+    for (let index = 0; index < empty.minors.length; index++) {
+      fuzzyCompare(loaded.minors[index].x, empty.minors[index].x, 0.000001)
+      fuzzyCompare(loaded.minors[index].y, empty.minors[index].y, 0.000001)
+    }
   }
 
   function test_attack_profiles_data() {

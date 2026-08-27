@@ -27,7 +27,8 @@ function createBoard(width, height, startX, startY) {
     originBoundary: null, connector: null,
     lastDirection: { x: 0, y: 0 }, claimedInterior: 0,
     directionSeed: 1, contour: null,
-    boundary: { segmentIndex: -1, offset: 0.5 }, topologyRevision: 0
+    boundary: { segmentIndex: -1, offset: 0.5 }, topologyRevision: 0,
+    trailRevision: 0
   }
   for (var x = 0; x < width; x++) { setCell(board, x, 0, CLAIMED); setCell(board, x, height - 1, CLAIMED) }
   for (var y = 0; y < height; y++) { setCell(board, 0, y, CLAIMED); setCell(board, width - 1, y, CLAIMED) }
@@ -41,6 +42,9 @@ function cellAt(board, x, y) { return inBounds(board, x, y) ? board.cells[indexO
 function setCell(board, x, y, value) { board.cells[indexOf(board, x, y)] = value }
 function setCellForTest(board, x, y, value) { setCell(board, x, y, value) }
 function trailCells(board) { return board.trail.map(function(point) { return { x: point.x, y: point.y } }) }
+function bumpTrailRevision(board) {
+  board.trailRevision = (Number(board.trailRevision) || 0) + 1
+}
 
 function movementResult(moved, closed, reason) {
   return { moved: moved, closed: closed, hit: false, reason: reason }
@@ -158,11 +162,35 @@ function sameDirection(dx, dy, segment, direction) {
     : dx === -segment.dx && dy === -segment.dy
 }
 
-function startBoundaryDraw(board, dx, dy) {
-  var segment = board.contour.segments[board.boundary.segmentIndex]
+function startBoundaryDraw(board, dx, dy, allowAdjacentDraw) {
+  var epsilon = 0.000001
+  var segmentIndex = board.boundary.segmentIndex
+  var segment = board.contour.segments[segmentIndex]
   var inwardX = segment.unclaimedX - segment.claimedX
   var inwardY = segment.unclaimedY - segment.claimedY
-  if (dx !== inwardX || dy !== inwardY) return false
+  if (dx !== inwardX || dy !== inwardY) {
+    if (!allowAdjacentDraw) return false
+    if (board.boundary.offset <= epsilon
+        && sameDirection(dx, dy, segment, 1)) return false
+    if (board.boundary.offset >= 1 - epsilon
+        && sameDirection(dx, dy, segment, -1)) return false
+    var adjacentIndex = -1
+    var adjacentOffset = 0
+    if (board.boundary.offset <= epsilon) {
+      adjacentIndex = segment.predecessor
+      adjacentOffset = 1
+    } else if (board.boundary.offset >= 1 - epsilon) {
+      adjacentIndex = segment.successor
+      adjacentOffset = 0
+    }
+    if (adjacentIndex < 0) return false
+    var adjacent = board.contour.segments[adjacentIndex]
+    inwardX = adjacent.unclaimedX - adjacent.claimedX
+    inwardY = adjacent.unclaimedY - adjacent.claimedY
+    if (dx !== inwardX || dy !== inwardY) return false
+    board.boundary = { segmentIndex: adjacentIndex, offset: adjacentOffset }
+    segment = adjacent
+  }
   var from = playerPosition(board)
   board.origin = { x: from.x, y: from.y }
   board.originBoundary = {
@@ -258,12 +286,14 @@ function releaseSpace(board) {
 function cancelActiveDraw(board) {
   if (!board || board.mode === "boundary" || !board.originBoundary)
     return false
+  var hadTrail = board.trail.length > 0
   for (var index = 0; index < board.trail.length; index++) {
     var point = board.trail[index]
     if (cellAt(board, point.x, point.y) === TRAIL)
       setCell(board, point.x, point.y, UNCLAIMED)
   }
   board.trail = []
+  if (hadTrail) bumpTrailRevision(board)
   return restoreOriginBoundary(board)
 }
 
@@ -296,7 +326,10 @@ function startAlignmentMotion(board, progress) {
 
 function removeTrailTail(board) {
   var removed = board.trail.pop()
-  if (removed) setCell(board, removed.x, removed.y, UNCLAIMED)
+  if (removed) {
+    setCell(board, removed.x, removed.y, UNCLAIMED)
+    bumpTrailRevision(board)
+  }
 }
 
 function advanceRetraction(board, normalDistance) {
@@ -440,6 +473,7 @@ function commitForwardMotion(board) {
     if (cellAt(board, motion.cell.x, motion.cell.y) !== TRAIL) {
       board.trail.push({ x: motion.cell.x, y: motion.cell.y })
       setCell(board, motion.cell.x, motion.cell.y, TRAIL)
+      bumpTrailRevision(board)
     }
     return movementResult(true, false, "drawing")
   }
@@ -459,14 +493,17 @@ function commitForwardMotion(board) {
   if (cellAt(board, board.player.x, board.player.y) !== TRAIL) {
     board.trail.push({ x: board.player.x, y: board.player.y })
     setCell(board, board.player.x, board.player.y, TRAIL)
+    bumpTrailRevision(board)
   }
   return movementResult(true, false, "drawing")
 }
 
-function advancePlayer(board, dx, dy, normalDistance, drawIntent) {
+function advancePlayer(board, dx, dy, normalDistance, drawIntent,
+                       allowAdjacentDraw) {
+  if (allowAdjacentDraw === undefined) allowAdjacentDraw = true
   if (board.mode === "boundary") {
     if (drawIntent && boundaryStateIsValid(board)
-        && startBoundaryDraw(board, dx, dy)) {
+        && startBoundaryDraw(board, dx, dy, allowAdjacentDraw)) {
       // Continue below so the first draw edge consumes this frame's distance.
     } else {
       return advanceBoundary(board, dx, dy, normalDistance)
@@ -532,6 +569,114 @@ function activeTrailSegments(board) {
     segments.push({ x1: points[index - 1].x, y1: points[index - 1].y,
                     x2: points[index].x, y2: points[index].y })
   }
+  return segments
+}
+
+function activeTrailContactSegments(board) {
+  if (!board.connector || !board.connector.start) return []
+  var segments = []
+  var start = board.connector.start
+  var firstEnd = null
+  if (board.trail.length > 0) {
+    firstEnd = cellCenter(board.trail[0])
+    if (board.trail.length === 1 && board.motion
+        && (board.motion.kind === "trail-retract"
+            || board.motion.kind === "start-connector"))
+      firstEnd = playerPosition(board)
+  } else if (board.motion && board.motion.kind === "start-connector") {
+    firstEnd = playerPosition(board)
+  }
+  if (firstEnd && pointDistance(start.from, firstEnd) > 0.000001)
+    segments.push({ x1: start.from.x, y1: start.from.y,
+                    x2: firstEnd.x, y2: firstEnd.y })
+
+  if (board.trail.length > 0 && board.motion
+      && (board.motion.kind === "draw"
+          || board.motion.kind === "final-connector")) {
+    var tail = cellCenter(board.trail[board.trail.length - 1])
+    var liveEnd = playerPosition(board)
+    if (pointDistance(tail, liveEnd) > 0.000001)
+      segments.push({ x1: tail.x, y1: tail.y,
+                      x2: liveEnd.x, y2: liveEnd.y })
+  }
+  return segments
+}
+
+function compressedActiveTrailSegments(board, presentedEndpoint) {
+  if (!board.connector || !board.connector.start) return []
+  var segments = []
+  var epsilon = 0.000001
+  var pointCount = 1 + board.trail.length
+  if (board.trail.length === 0 && board.motion
+      && board.motion.kind === "start-connector") pointCount++
+  else if (board.trail.length > 0 && board.motion
+      && (board.motion.kind === "draw"
+          || board.motion.kind === "final-connector")) pointCount++
+
+  var pointIndex = 0
+  var previousX = 0
+  var previousY = 0
+  var hasPrevious = false
+  function appendPoint(x, y) {
+    if (presentedEndpoint && pointIndex === pointCount - 1) {
+      x = presentedEndpoint.x
+      y = presentedEndpoint.y
+    }
+    pointIndex++
+    if (!hasPrevious) {
+      previousX = x
+      previousY = y
+      hasPrevious = true
+      return
+    }
+    var dx = x - previousX
+    var dy = y - previousY
+    if (Math.abs(dx) <= epsilon && Math.abs(dy) <= epsilon) {
+      previousX = x
+      previousY = y
+      return
+    }
+    var previous = segments.length > 0 ? segments[segments.length - 1] : null
+    if (previous) {
+      var previousDx = previous.x2 - previous.x1
+      var previousDy = previous.y2 - previous.y1
+      var collinear = Math.abs(previousDx * dy - previousDy * dx) <= epsilon
+      var sameDirection = previousDx * dx + previousDy * dy > 0
+      if (collinear && sameDirection) {
+        previous.x2 = x
+        previous.y2 = y
+        previousX = x
+        previousY = y
+        return
+      }
+    }
+    segments.push({ x1: previousX, y1: previousY, x2: x, y2: y })
+    previousX = x
+    previousY = y
+  }
+
+  var start = board.connector.start
+  appendPoint(start.from.x, start.from.y)
+  var livePosition = board.motion ? playerPosition(board) : null
+  for (var trailIndex = 0; trailIndex < board.trail.length; trailIndex++) {
+    var point = board.trail[trailIndex]
+    var pointX = point.x + 0.5
+    var pointY = point.y + 0.5
+    if (trailIndex === board.trail.length - 1 && board.motion
+        && (board.motion.kind === "trail-retract"
+            || board.motion.kind === "start-connector")) {
+      pointX = livePosition.x
+      pointY = livePosition.y
+    }
+    appendPoint(pointX, pointY)
+  }
+  if (board.trail.length === 0 && board.motion
+      && board.motion.kind === "start-connector")
+    appendPoint(livePosition.x, livePosition.y)
+  else if (board.trail.length > 0 && board.motion
+      && (board.motion.kind === "draw"
+          || board.motion.kind === "final-connector"))
+    appendPoint(livePosition.x, livePosition.y)
   return segments
 }
 
@@ -687,6 +832,7 @@ function resolveClosure(board, boss, minorEnemies) {
     }
   }
 
+  if (board.trail.length > 0) bumpTrailRevision(board)
   board.trail = []
   board.mode = "boundary"
   board.motion = null

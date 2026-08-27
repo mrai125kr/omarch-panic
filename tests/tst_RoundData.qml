@@ -36,6 +36,10 @@ TestCase {
       verify(round.minorSpeed > 0)
       verify(round.attackIntervalMs >= 2200)
       compare(round.itemIntervalMs, 15000)
+      verify(round.redirectRate > 0)
+      verify(round.trailBias > 0)
+      compare(typeof round.primaryEnemies, "undefined")
+      compare(typeof round.sparks, "undefined")
       verify(RoundData.isValid(round))
     }
   }
@@ -73,7 +77,7 @@ TestCase {
 
   function test_validation_requires_gals_panic_fields() {
     const fields = ["minorEnemies", "bossProfile", "bossSpeed", "minorSpeed",
-      "attackIntervalMs", "itemIntervalMs"]
+      "attackIntervalMs", "itemIntervalMs", "redirectRate", "trailBias"]
     for (let index = 0; index < fields.length; index++) {
       const incomplete = RoundData.at(0)
       delete incomplete[fields[index]]

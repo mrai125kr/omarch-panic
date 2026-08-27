@@ -370,10 +370,12 @@ TestCase {
       compare(warningSpy.signalArguments[index][0], "warning")
   }
 
-  function test_delayed_scheduled_tick_consumes_full_delta_once_with_physics_cap() {
+  function test_delayed_scheduled_tick_preserves_player_distance_and_time() {
     const game = makeGame()
     game.startCampaign(); game.beginPlayForTest()
     clearHazards(game)
+    const start = BoardEngine.playerPosition(game.board)
+    game.pressKey(Qt.Key_Up)
     const fakeClock = Qt.createQmlObject(`
       import QtQuick
       QtObject {
@@ -384,8 +386,30 @@ TestCase {
     game.elapsedClock = fakeClock
     game._productionTick()
     game._productionTick()
+    const position = BoardEngine.playerPosition(game.board)
     fuzzyCompare(game.secondsRemaining, 179, 0.001)
+    fuzzyCompare(start.y - position.y, 30, 0.001)
     verify(game._accumulatedMilliseconds < game.fixedStepMilliseconds)
+  }
+
+  function test_jittered_callbacks_match_smooth_movement_for_same_elapsed_time() {
+    const smooth = makeGame()
+    const jittered = makeGame()
+    smooth.startCampaign(); smooth.beginPlayForTest(); clearHazards(smooth)
+    jittered.startCampaign(); jittered.beginPlayForTest(); clearHazards(jittered)
+    smooth.pressKey(Qt.Key_Up)
+    jittered.pressKey(Qt.Key_Up)
+
+    advanceFrames(smooth, 1000)
+    const delays = [7, 49, 3, 120, 16, 80, 225, 500]
+    for (let index = 0; index < delays.length; index++)
+      jittered.advance(delays[index])
+
+    const smoothPosition = BoardEngine.playerPosition(smooth.board)
+    const jitteredPosition = BoardEngine.playerPosition(jittered.board)
+    fuzzyCompare(jitteredPosition.x, smoothPosition.x, 0.000001)
+    fuzzyCompare(jitteredPosition.y, smoothPosition.y, 0.000001)
+    fuzzyCompare(jittered.secondsRemaining, smooth.secondsRemaining, 0.000001)
   }
 
   function test_production_tick_prefers_nanosecond_elapsed_clock() {
@@ -517,6 +541,107 @@ TestCase {
     verify(BoardEngine.playerPosition(game.board).y < afterDown)
   }
 
+  function test_blocked_recent_direction_keeps_moving_on_older_held_direction() {
+    const game = makeGame()
+    game.startCampaign(); game.beginPlayForTest(); clearHazards(game)
+    game.pressKey(Qt.Key_Up)
+    advanceFrames(game, 160)
+    const beforeBufferedTurn = BoardEngine.playerPosition(game.board)
+
+    game.pressKey(Qt.Key_Right)
+    advanceFrames(game, 160)
+
+    const afterBufferedTurn = BoardEngine.playerPosition(game.board)
+    fuzzyCompare(afterBufferedTurn.x, beforeBufferedTurn.x, 0.001)
+    verify(afterBufferedTurn.y < beforeBufferedTurn.y - 4,
+      "an early turn input must not stall legal movement toward the corner")
+  }
+
+  function test_quick_turn_tap_is_buffered_until_the_next_grid_center() {
+    const game = makeGame()
+    game.startCampaign(); game.beginPlayForTest(); clearHazards(game)
+    game.pressKey(Qt.Key_Space)
+    game.pressKey(Qt.Key_Right)
+    game.advance(34)
+    fuzzyCompare(BoardEngine.playerPosition(game.board).y, 34.5, 0.001)
+
+    game.pressKey(Qt.Key_Up)
+    game.releaseKey(Qt.Key_Up)
+    game.advance(100)
+
+    const position = BoardEngine.playerPosition(game.board)
+    fuzzyCompare(position.y, 33.5, 0.001)
+  }
+
+  function test_boundary_turn_tap_survives_a_human_preturn_window() {
+    const game = makeGame()
+    game.startCampaign(); game.beginPlayForTest(); clearHazards(game)
+    game.pressKey(Qt.Key_Up)
+    advanceFrames(game, 960)
+    const beforeTap = BoardEngine.playerPosition(game.board)
+    verify(beforeTap.y > 5 && beforeTap.y < 7)
+
+    game.pressKey(Qt.Key_Right)
+    game.releaseKey(Qt.Key_Right)
+    advanceFrames(game, 250)
+
+    const afterTurn = BoardEngine.playerPosition(game.board)
+    fuzzyCompare(afterTurn.y, 1, 0.001)
+    verify(afterTurn.x > 1.01,
+      "the queued turn must survive until the outer corner")
+  }
+
+  function test_unconsumed_turn_tap_expires_without_ghost_movement() {
+    const game = makeGame()
+    game.startCampaign(); game.beginPlayForTest(); clearHazards(game)
+    const origin = BoardEngine.playerPosition(game.board)
+    game.pressKey(Qt.Key_Right)
+    game.releaseKey(Qt.Key_Right)
+
+    advanceFrames(game, 200)
+    game.pressKey(Qt.Key_Space)
+    advanceFrames(game, 34)
+
+    compare(game.board.mode, "boundary")
+    fuzzyCompare(BoardEngine.playerPosition(game.board).x, origin.x, 0.001)
+    fuzzyCompare(BoardEngine.playerPosition(game.board).y, origin.y, 0.001)
+  }
+
+  function test_delayed_callback_keeps_buffered_turn_until_corner_is_reached() {
+    const game = makeGame()
+    game.startCampaign(); game.beginPlayForTest(); clearHazards(game)
+    game.pressKey(Qt.Key_Up)
+    advanceFrames(game, 1000)
+
+    game.pressKey(Qt.Key_Right)
+    game.releaseKey(Qt.Key_Right)
+    game.advance(200)
+
+    const position = BoardEngine.playerPosition(game.board)
+
+    compare(game.board.mode, "boundary")
+    fuzzyCompare(position.y, 1, 0.001)
+    verify(position.x > 1.4,
+      "the queued turn must be consumed before simulated-time expiry")
+  }
+
+  function test_pause_discards_buffered_tap_without_ghost_movement() {
+    const game = makeGame()
+    game.startCampaign(); game.beginPlayForTest(); clearHazards(game)
+    const origin = BoardEngine.playerPosition(game.board)
+    game.pressKey(Qt.Key_Right)
+    game.releaseKey(Qt.Key_Right)
+
+    game.pause()
+    game.resume()
+    game.pressKey(Qt.Key_Space)
+    advanceFrames(game, 34)
+
+    compare(game.board.mode, "boundary")
+    fuzzyCompare(BoardEngine.playerPosition(game.board).x, origin.x, 0.001)
+    fuzzyCompare(BoardEngine.playerPosition(game.board).y, origin.y, 0.001)
+  }
+
   function test_arrow_auto_repeat_does_not_steal_recent_physical_direction() {
     const game = makeGame()
     game.startCampaign(); game.beginPlaying()
@@ -597,6 +722,37 @@ TestCase {
     game.advance(179000)
     verify(game.speedMultiplier <= 1.35)
     verify(game.speedMultiplier > 1.3)
+  }
+
+  function test_round_pressure_multiplier_accelerates_actual_boss_motion() {
+    const game = makeGame()
+    game.startRound(9); game.beginPlayForTest()
+    clearHazards(game)
+    game.advance(178000)
+    game.stage.boss = {
+      kind: "boss", x: 60, y: 20, vx: 1, vy: 0,
+      speed: 9.7, redirectMs: 1000000, seed: 1
+    }
+    game.stage.pursuitStrength = 0
+    game.stage.attackIntervalMs = 1000000
+    game.stage.itemIntervalMs = 1000000
+    const before = game.stage.boss.x
+
+    game.advance(20)
+
+    const expected = 9.7 * game.fixedStepMilliseconds / 1000
+      * game.speedMultiplier
+    fuzzyCompare(game.stage.boss.x - before, expected, 0.000001)
+  }
+
+  function test_retry_uses_a_fresh_enemy_motion_seed() {
+    const game = makeGame()
+    game.startCampaign()
+    const firstSeed = game.stage.boss.seed
+
+    game.retryRound()
+
+    verify(game.stage.boss.seed !== firstSeed)
   }
 
   function test_round_clear_threshold_is_eighty_percent() {
