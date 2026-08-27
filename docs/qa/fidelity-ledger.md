@@ -428,3 +428,22 @@ documented dynamic Omarchy-shell warnings; plugin validation and
 the installed contour, death-resume, timeout, or 60 fps movement evidence
 above; the corrected runtime is re-synchronized from integrated `main` before
 final checksum acceptance.
+
+## Integrated-main installation acceptance
+
+The corrected branch passed focused re-review with `APPROVE` and was
+fast-forwarded into `main` at
+`8e57aafaac6a3fa6a45d4e6b5661827c6ef72985`. Fresh verification from the
+integrated tree passed all 185 tests with 0 failures in 3036 ms; `qmllint`
+exited 0 with the same 14 documented warnings, and plugin validation plus
+`git diff --check` exited 0.
+
+Lock IPC was checked immediately before the final installed-runtime mutation
+and reported `locked=false`, `sessionLocked=false`, and `secure=false`. The
+runtime was synchronized with `.git`, `.superpowers`, `.worktrees`, `docs`,
+and `tests` excluded, then a full shell restart replaced Quickshell PID 135895
+with PID 137249. The session remained naturally unlocked after restart.
+Repository and installed manifests each contain exactly 40 runtime files,
+their byte diff is empty, and both sorted manifests have SHA-256
+`7b1d6428fed96e8ca165ca21c331babcac3b28bb10d6486124e6daec8742c144`.
+The installed plugin also passes `omarchy plugin validate`.
