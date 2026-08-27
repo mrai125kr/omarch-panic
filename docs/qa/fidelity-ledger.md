@@ -335,3 +335,77 @@ were replaced, no shell restart was attempted, and the lock was not bypassed.
 The remaining completion gate is one naturally unlocked synchronization,
 fresh-shell direct life-resume and long-motion pass, 60 fps plateau analysis,
 then final installed checksum parity and branch integration.
+
+## Final unlocked installed-runtime acceptance
+
+Fresh final verification at 2026-08-27 14:21–14:36 KST used source commit
+`9b1265f25a32acb95b494b8680d536e828db6af3`.
+
+- Lock IPC was checked before every installed-runtime mutation and reported
+  `locked=false`, `sessionLocked=false`, and `secure=false`. The verified
+  runtime was synchronized with the established `.git`, `.superpowers`,
+  `docs`, and `tests` exclusions. Repository and installed manifests each
+  contained 40 files, had an empty diff, and both manifest files hashed to
+  `437c19930281ffac1fc6e5729397278a509460becbf1d14a32bd6a858d5917d9`.
+  A full shell restart then replaced Quickshell PID 100694 with PID 129898.
+- The fresh full offscreen suite passed 185 tests with 0 failed, 0 skipped,
+  and 0 blacklisted in 3024 ms. `qmllint` exited 0 with the same 14 dynamic
+  Omarchy-shell warnings; `omarchy plugin validate .` and `git diff --check`
+  both exited 0.
+- `/tmp/omarch-panic-final-smoothness-20260827.mp4` is a 1200×750, 60 fps,
+  9.266655-second H.264 production-window capture with 556 frames and SHA-256
+  `9e40347e0595167efea2046ef90799b813ba961fa152378ae0a3da37bf3e8f35`.
+  A continuously held Space/right input drew a long fractional trail. A live
+  hostile contact entered the 600 ms loss beat, reduced the life count once,
+  removed the unfinished trail, returned DHH to the exact saved contour
+  origin, and resumed the same Round 1 board without a round intro or timer
+  reset. The uninterrupted pre-hit movement interval contained 110 decoded
+  frame transitions and zero pixel-identical transitions. The only 3- and
+  4-frame identical runs in the selected 0–150 interval occurred after motion
+  had stopped for the loss transition, not during legal movement.
+- `/tmp/omarch-panic-final-contour-20260827.mp4` is a 1200×750, 60 fps,
+  6.333329-second outer-contour capture with 380 frames and SHA-256
+  `834d36a4f3f24d27e897360bd3d7c14a356b5579a2548957ed5da939df984a96`.
+  Its three uninterrupted down/up/down movement intervals contained 65, 135,
+  and 60 transitions respectively, with zero identical transitions in every
+  interval. Duplicate frames occurred only after the player reached an
+  endpoint and input had stopped.
+- A fresh held-Space right/up/left enclosure produced the production screenshot
+  `/tmp/omarch-panic-final-small-claim.png` with `REVEALED 7%` and a concave
+  inner corner. `/tmp/omarch-panic-final-notch-20260827.mp4` records DHH
+  traversing the rebuilt inner vertical edge, bottom edge, outer edge, and top
+  edge without entering the revealed interior or becoming stranded. Its four
+  active movement intervals contained 70, 45, 78, and 24 transitions, all with
+  zero identical transitions. The 392-frame clip hashes to
+  `b35790aa1bb3d25de535a658df5c6563d30cfebe7c1e185f6eb2c3023f0f59b2`.
+- At the reported concave-corner shape, right and down were adversarially held
+  while the DHH marker remained at the same corner in
+  `/tmp/omarch-panic-final-corner-before.png` and
+  `/tmp/omarch-panic-final-corner-blocked.png`; neither input entered the
+  revealed rectangle. A real non-final hit occurred between those frames and
+  preserved `REVEALED 7%`, the current timer (1:47 to 1:46), and the exact
+  corner origin while reducing the life count once. Up then moved DHH out on
+  the legal vertical contour (`/tmp/omarch-panic-final-corner-up.png`), and a
+  down/left sequence exited along the legal horizontal contour
+  (`/tmp/omarch-panic-final-corner-left.png`).
+- Timeout behavior was exercised in a temporary visible Wayland QA surface
+  importing the exact installed `GameController` and `BoardEngine` through the
+  existing `autoTick: false` gate. The surface and log reported
+  `TIMEOUT RESUME · PASS`: `life-lost → playing`, lives 3 to 2, identical board
+  and stage object identities, identical revealed ratio and marker cell, and
+  both immediate refill and resumed time equal to 180.000 seconds. Evidence is
+  `/tmp/omarch-panic-final-timeout-qa.png` (SHA-256
+  `5a6bf5be43eeea9c2d248cab1f00e65369792f1cdd70c021b22bd34b4f23cbfa`).
+  The harness existed only under `/tmp` and did not modify production or
+  installed files.
+- The generated 7% shape, production corner checks, exhaustive installed code
+  path coverage for all 16 local vertex masks and 512 framed three-by-three
+  masks, and the existing release/repress/retraction matrices jointly cover
+  claimed-interior rejection, concave notches, checkerboard contacts,
+  one-cell corridors, alternating turns, and held-Space continuity. The prior
+  recurring 3–5 identical-frame movement plateaus did not recur in any selected
+  uninterrupted legal-motion interval.
+
+Both the production overlay and temporary QA surface were closed after the
+pass. Hyprland reported zero `Omarch Panic` clients, and lock IPC still reported
+an unlocked, non-secure session. No live defect remained to correct.
