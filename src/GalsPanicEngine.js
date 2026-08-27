@@ -85,7 +85,7 @@ function createStage(board, round) {
 }
 
 function consumeImmediateAttack(stage) {
-  stage.projectiles = []
+  stage.projectiles.splice(0, stage.projectiles.length)
   stage.telegraphTarget = null
   stage.telegraphKind = ""
   stage.attackElapsedMs = 0

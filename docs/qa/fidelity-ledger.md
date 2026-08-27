@@ -409,3 +409,22 @@ Fresh final verification at 2026-08-27 14:21–14:36 KST used source commit
 Both the production overlay and temporary QA surface were closed after the
 pass. Hyprland reported zero `Omarch Panic` clients, and lock IPC still reported
 an unlocked, non-secure session. No live defect remained to correct.
+
+## Final review correction
+
+The final whole-branch review found one non-live state-notification defect:
+ordinary life loss replaced `stage.projectiles` with a new JavaScript array,
+while the QML `GameController.projectiles` binding could retain the old array
+because the stage object identity did not change. A focused regression first
+failed with 45 passed and 1 failed, proving that the controller exposed the
+stale array after life loss. `consumeImmediateAttack` now clears the existing
+array in place, preserving the QML-visible identity. The focused controller
+suite then passed 46/46 and the engine suite passed 37/37.
+
+Fresh post-correction verification passed all 185 tests with 0 failed, 0
+skipped, and 0 blacklisted in 2976 ms. `qmllint` exited 0 with the same 14
+documented dynamic Omarchy-shell warnings; plugin validation and
+`git diff --check` also exited 0. This state-only correction does not invalidate
+the installed contour, death-resume, timeout, or 60 fps movement evidence
+above; the corrected runtime is re-synchronized from integrated `main` before
+final checksum acceptance.

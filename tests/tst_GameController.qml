@@ -171,8 +171,9 @@ TestCase {
     BoardEngine.advancePlayer(board, 1, 0, 2, true)
     verify(board.trail.length > 0)
     BoardEngine.setCellForTest(board, 6, 6, BoardEngine.CLAIMED)
-    stage.projectiles = [{ kind: "projectile", x: 10, y: 6,
-      vx: 1, vy: 0, speed: 0, ttlMs: 1000, turnRate: 0 }]
+    stage.projectiles.push({ kind: "projectile", x: 10, y: 6,
+      vx: 1, vy: 0, speed: 0, ttlMs: 1000, turnRate: 0 })
+    compare(game.projectiles.length, 1)
     stage.telegraphTarget = { x: 4, y: 5 }
     stage.telegraphKind = "cross"
     stage.attackElapsedMs = stage.attackIntervalMs - 100
@@ -198,6 +199,8 @@ TestCase {
     fuzzyCompare(BoardEngine.playerPosition(board).x, origin.x, 0.000001)
     fuzzyCompare(BoardEngine.playerPosition(board).y, origin.y, 0.000001)
     compare(stage.projectiles.length, 0)
+    verify(game.projectiles === stage.projectiles)
+    compare(game.projectiles.length, 0)
     compare(stage.telegraphTarget, null)
     compare(stage.telegraphKind, "")
     compare(stage.attackElapsedMs, 0)
